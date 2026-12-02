@@ -638,7 +638,44 @@ def build_snapshot(roots: dict | None = None, runs_dir: Path | None = None, mode
         snap["attack"] = collect_attack(Path(roots["rag"]), attack_ids_in(snap))
     else:
         snap["attack"] = (rag_probe or {}).get("attack")
+    if mode == "static":
+        neutral_approvers(snap)
     check_privacy(snap)
+    return snap
+
+
+def neutral_approvers(snap: dict) -> dict:
+    """Replace human approver names with stable neutral labels ("Analyst 1", "Analyst 2", ...).
+
+    The static snapshot is the public demo; the approve CLI records whatever name a person typed,
+    which may be a real name. Live mode, which only runs on 127.0.0.1, keeps the names as recorded.
+    Agent identities (judge, system, ...) are kept: they are not people, and they show the refusals."""
+    agents = {a.lower() for a in snap.get("triage", {}).get("agent_identities", [])}
+    labels: dict[str, str] = {}
+
+    def label(name):
+        key = str(name or "").strip()
+        # ledger rows and per-action decisions are the same dicts, so a label can come round again
+        if not key or key.lower() in agents or key in labels.values():
+            return name
+        if key.lower() not in labels:
+            labels[key.lower()] = f"Analyst {len(labels) + 1}"
+        return labels[key.lower()]
+
+    for run in snap.get("triage", {}).get("runs", []):
+        for d in run.get("ledger", []):
+            if "approver" in d:
+                d["approver"] = label(d["approver"])
+        for a in run.get("actions", []):
+            for d in a.get("decisions", []):
+                if "approver" in d:
+                    d["approver"] = label(d["approver"])
+            for x in a.get("executed", []):
+                if "approved_by" in x:
+                    x["approved_by"] = label(x["approved_by"])
+        for x in run.get("executed", []):
+            if "approved_by" in x:
+                x["approved_by"] = label(x["approved_by"])
     return snap
 
 

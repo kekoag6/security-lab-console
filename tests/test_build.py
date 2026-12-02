@@ -79,6 +79,22 @@ class SnapshotBuildTests(unittest.TestCase):
             with self.assertRaises(snapshot.PrivacyViolation):
                 snapshot.check_privacy({"note": "Project Bluebird roadmap"})
 
+    def test_static_builds_replace_approver_names_with_neutral_labels(self):
+        shared = {"action_id": "ACT-1", "approver": "Jordan Example", "decision": "approved"}
+        snap = {"triage": {"agent_identities": ["judge"], "runs": [
+            {"ledger": [shared, {"action_id": "ACT-2", "approver": "judge", "decision": "rejected"}],
+             "actions": [{"decisions": [shared], "executed": [{"approved_by": "Jordan Example"}]}],
+             "executed": [{"approved_by": "jordan example"}]},
+            {"ledger": [{"action_id": "ACT-3", "approver": "Sam Other"}], "actions": [], "executed": []}]}}
+        snapshot.neutral_approvers(snap)
+        r1, r2 = snap["triage"]["runs"]
+        self.assertEqual(shared["approver"], "Analyst 1")  # shared row relabelled once, not twice
+        self.assertEqual(r1["ledger"][1]["approver"], "judge")  # agent identities stay visible
+        self.assertEqual(r1["actions"][0]["executed"][0]["approved_by"], "Analyst 1")
+        self.assertEqual(r1["executed"][0]["approved_by"], "Analyst 1")  # same person, any case
+        self.assertEqual(r2["ledger"][0]["approver"], "Analyst 2")
+        self.assertNotIn("Example", json.dumps(snap))
+
     def test_privacy_denylist_refuses_build(self):
         bad = make_triage_root(self.base / "bad", description="Copied from /Users/someone/private/notes.txt")
         out = self.base / "bad-out.js"

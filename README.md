@@ -45,7 +45,7 @@ Design, data flow and the live server's threat model are on one page in [DESIGN.
 | Containment | **Never happens.** triage-agents has no containment connector; an approved action can only be logged as a dry run. |
 | Approve / reject in the static demo | **Simulated** in your browser tab (sessionStorage), labelled DEMO and SIMULATED, written nowhere. |
 | Approve / reject in live mode | **Real**: the server runs `python3 -m triage approve --run … --action … --approver=<name>` and the run's approval ledger records the decision. By default this happens on copies of the run folders in `var/live-runs/`. |
-| Approver identity | **Unauthenticated.** It is a typed name. triage-agents documents the same gap; agent names such as `judge` or `system` are refused by its CLI. |
+| Approver identity | **Unauthenticated.** It is a typed name. triage-agents documents the same gap; agent names such as `judge` or `system` are refused by its CLI. In the static demo, recorded human approver names are replaced with neutral labels (Analyst 1, Analyst 2, ...) at build time; live mode on 127.0.0.1 shows them as recorded. |
 | KQL engine | **A learning subset written for this console**, not Microsoft's engine. It follows real KQL names and semantics for what it supports (where, project, extend, summarize, order, top, take, distinct, count, subqueries with `in`, common functions) and says plainly when a real operator such as join is not supported. |
 | Cases, saved queries, exercise progress | **Stored in your browser** (localStorage) only. Export a case report or your saved queries to keep them. |
 | Mentor, SOPs, quizzes | **Scripted, not generated.** Original text written for this console. Briefings and debriefs read your activity from this browser's storage; nothing is sent anywhere and no model is called. Quiz answers that depend on data are verified against it in tests. |
@@ -139,7 +139,7 @@ The privacy denylist has two parts. Generic patterns (local paths, private keys,
 | ![Network](docs/screenshots/network.png) | ![Toolbox](docs/screenshots/toolbox.png) |
 | ![Detection RAG](docs/screenshots/rag.png) | ![Learn](docs/screenshots/learn.png) |
 | ![ATT&CK coverage](docs/screenshots/coverage.png) | |
-| ![Triage, full page](docs/screenshots/triage.png) | ![Approval queue in live mode](docs/screenshots/triage-approval-queue-live.png) |
+| ![Triage, full page](docs/screenshots/triage.png) | ![Approval queue and ledger, with a recorded decision](docs/screenshots/triage-approval-queue.png) |
 | ![RAG example on a phone](docs/screenshots/rag-example-phone.jpg) | ![Alert detail on a phone](docs/screenshots/triage-phone.jpg) |
 
 ## Layout
