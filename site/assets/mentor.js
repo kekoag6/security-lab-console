@@ -462,7 +462,8 @@
     }
 
     const renderCoachAndSync = () => { renderCoach(); requestAnimationFrame(syncCoachHeight); };
-    return { shift: renderShift, sops: renderSops, renderCoach: renderCoachAndSync, startSop };
+    return { shift: renderShift, sops: renderSops, renderCoach: renderCoachAndSync, startSop,
+      onboarding: () => DAYS.map((d) => ({ n: d.n, title: d.title, ...dayProgress(d) })) };
   });
 
   window.SLC_MENTOR_DATA = { SOPS, DAYS, QUIZ };

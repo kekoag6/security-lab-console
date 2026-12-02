@@ -498,8 +498,54 @@ def collect_homelab(root: Path, check_dirty: bool = True) -> dict:
         if f.is_file():
             files[key] = {"path": rel, "text": "\n".join(f.read_text(encoding="utf-8").splitlines()[:max_lines])}
     return {"source": {"project": "detection-homelab", **git_state(root, check_dirty)} if root.is_dir() else {"project": "detection-homelab"},
-            "exercises": exercises, "files": files,
+            "exercises": exercises, "files": files, "guide": collect_guide(root),
             "stubbed": "Planned and scripted only. Nothing has been installed or run, so no exercise has telemetry yet."}
+
+
+GUIDE_STATUSES = ("done", "current", "todo")
+
+
+def collect_guide(root: Path) -> dict | None:
+    """detection-homelab's step-by-step lab guide (guide/lab-guide.json), read-only and whitelisted:
+    only the fields the Homelab page renders, every value coerced to plain text."""
+    g = read_json(Path(root) / "guide" / "lab-guide.json")
+    if not isinstance(g, dict) or not isinstance(g.get("parts"), list):
+        return None
+    txt = lambda v: "" if v is None else str(v)[:2000]
+    strs = lambda xs: [txt(x) for x in xs[:40] if isinstance(x, (str, int, float))] if isinstance(xs, list) else []
+    pairs = lambda d, keys: {str(k): {f: txt((v or {}).get(f)) for f in keys} for k, v in list((d or {}).items())[:60]
+                             if isinstance(v, dict)} if isinstance(d, dict) else {}
+    parts = []
+    for p in g["parts"][:40]:
+        if not isinstance(p, dict):
+            continue
+        steps = []
+        for st in (p.get("steps") or [])[:60]:
+            if not isinstance(st, dict) or not st.get("id"):
+                continue
+            cmd = st.get("cmd") if isinstance(st.get("cmd"), dict) and st["cmd"].get("text") else None
+            steps.append({
+                "id": txt(st["id"]), "title": txt(st.get("title")), "where": txt(st.get("where")),
+                "status": st.get("status") if st.get("status") in GUIDE_STATUSES else "todo",
+                "owner_only": bool(st.get("owner_only")), "why": txt(st.get("why")),
+                "do": strs(st.get("do")), "see": strs(st.get("see")), "read": strs(st.get("read")),
+                "watch": strs(st.get("watch")), "skills": strs(st.get("skills")), "files": strs(st.get("files")),
+                "cmd": {"shell": txt(cmd.get("shell") or "bash"), "text": txt(cmd.get("text"))} if cmd else None,
+            })
+        parts.append({"id": txt(p.get("id")), "title": txt(p.get("title")), "goal": txt(p.get("goal")), "steps": steps})
+    legend = g.get("legend") if isinstance(g.get("legend"), dict) else {}
+    guide = {"version": txt(g.get("version")), "updated": txt(g.get("updated")), "title": txt(g.get("title")),
+            "intro": txt(g.get("intro")), "caveat": txt(g.get("caveat")),
+            "legend": {str(k): txt(v) for k, v in legend.items()},
+            "places": pairs(g.get("places"), ("name", "what")), "skills": pairs(g.get("skills"), ("name", "why")),
+            "parts": parts}
+    try:
+        check_privacy(guide)
+    except PrivacyViolation:
+        # Leave the guide out rather than fail the whole snapshot; do not echo the matched text.
+        return {"error": "The lab guide was left out of this build: it contains text the privacy check refuses. "
+                         "Fix guide/lab-guide.json in detection-homelab and rebuild."}
+    return guide
 
 
 # ---------------------------------------------------------------- MITRE ATT&CK (static build only)
