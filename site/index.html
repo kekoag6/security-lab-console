@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ece5d6">
+<meta name="referrer" content="no-referrer">
+<title>Security lab console</title>
+<meta name="description" content="A console over three security engineering projects: agent-assisted alert triage, retrieval over detection content, and a detection home lab. All data is synthetic.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<a class="skip" href="#app">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="#/overview" aria-label="Security lab console, overview">
+    <span class="brand-mark" aria-hidden="true">SLC</span>
+    <span class="brand-name">Security lab console</span>
+  </a>
+  <nav class="nav" aria-label="Pages">
+    <a href="#/overview" data-page="overview">Overview</a>
+    <a href="#/triage" data-page="triage">Triage</a>
+    <a href="#/rag" data-page="rag">Detection RAG</a>
+    <a href="#/homelab" data-page="homelab">Homelab</a>
+  </nav>
+  <span class="mode" id="mode" role="status">Loading</span>
+</header>
+<div class="notice" id="notice" role="note"></div>
+<main id="app" tabindex="-1">
+  <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+</main>
+<footer class="foot" id="foot"></footer>
+<noscript><p class="noscript">This console needs JavaScript to render the bundled snapshot.</p></noscript>
+<script src="data/snapshot.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
