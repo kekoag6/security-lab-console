@@ -992,3 +992,75 @@ p.hint { font-size: 14px; margin: 6px 0; }
 @container main (max-width: 900px) {
   .write-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------------- Homelab guide ---------------- */
+.where { display: inline-block; font: 700 11.5px/1 var(--mono); letter-spacing: .02em; padding: 4px 7px; border: 1.5px solid var(--ink); border-radius: var(--r); background: var(--sheet); color: var(--ink); white-space: nowrap; }
+.owner-only { display: inline-block; font: 700 11.5px/1 var(--mono); padding: 4px 7px; border-radius: var(--r); background: var(--tp); color: #fff8ef; white-space: nowrap; }
+.lab-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; margin-top: 16px; align-items: start; }
+.lab-parts-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.lpb { font: 700 12px/1 var(--mono); padding: 7px 9px; border: 1.5px solid var(--rule-2); border-radius: var(--r); color: var(--ink-3); text-decoration: none; }
+.lpb.some { border-color: var(--ink); color: var(--ink); background: var(--mark-soft); }
+.lpb.full { border-color: var(--benign); background: var(--benign); color: #f6f1e4; }
+ul.legend-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; }
+ol.lab-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+a.lab-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; text-decoration: none; color: var(--ink); }
+a.lab-row:hover { background: var(--sheet-2); }
+a.lab-row.is-done b { color: var(--ink-3); }
+.lab-row-meta { display: flex; flex-wrap: wrap; gap: 6px; justify-content: end; }
+p.lab-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lab-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 16px; align-items: start; margin-top: 16px; }
+.lab-main { display: grid; gap: 14px; min-width: 0; }
+.lab-block { min-width: 0; }
+.lab-block h3 { font-size: 15px; margin-bottom: 6px; }
+.lab-block h3 .faint { font: 400 12.5px var(--sans); }
+.lab-block ol, .lab-block ul { margin: 0; padding-left: 22px; display: grid; gap: 6px; font-size: 14.5px; line-height: 1.55; }
+.lab-block.do ol > li::marker { font: 700 13px var(--mono); }
+.lab-block, .lab-block li { overflow-wrap: anywhere; }
+.cmdbox .blockhead { padding: 0; border: 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.lab-coach { position: sticky; top: 84px; padding: 16px 18px; display: grid; gap: 8px; min-width: 0; }
+.lab-coach h3 { font-size: 14px; }
+.lab-coach h3.mt { margin-top: 10px; }
+ol.lab-coach-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 13.5px; }
+ol.lab-coach-steps a { display: block; padding: 6px 8px; border-radius: var(--r); color: var(--ink-2); text-decoration: none; }
+ol.lab-coach-steps li.done a { color: var(--benign); }
+ol.lab-coach-steps li.here a { background: var(--mark-soft); color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--ink); }
+.lab-coach-actions { display: grid; gap: 8px; margin-top: 6px; }
+ul.lab-skills, ul.lab-files { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; }
+ul.lab-skills li { border: 1px solid var(--rule-2); border-radius: 999px; padding: 4px 10px; background: var(--sheet); }
+ul.lab-files code { font: 12px var(--mono); overflow-wrap: anywhere; }
+ul.skillbars { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+ul.skillbars li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(60px, 1fr) 42px; gap: 10px; align-items: center; }
+.sk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-bar { height: 8px; background: var(--sheet-2); border: 1px solid var(--rule); border-radius: 99px; overflow: hidden; }
+.sk-fill { display: block; height: 100%; width: 0; background: var(--benign); }
+.sk-n { font: 12px var(--mono); text-align: right; }
+@container main (max-width: 900px) {
+  .lab-top, .lab-grid { grid-template-columns: minmax(0, 1fr); }
+  .lab-coach { position: static; }
+}
+@container main (max-width: 560px) {
+  a.lab-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .lab-row-meta { justify-content: start; }
+}
+
+/* ---------------- Career ---------------- */
+ol.ladder { list-style: none; margin: 16px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; counter-reset: tier; }
+ol.ladder li { display: grid; gap: 2px; padding: 10px 12px; border: 1.5px solid var(--rule-2); border-radius: var(--r); font-size: 13.5px; min-width: 0; }
+ol.ladder li b { overflow-wrap: anywhere; }
+ol.ladder li.past { border-color: var(--benign); }
+ol.ladder li.past b { color: var(--benign); }
+ol.ladder li.now { border-color: var(--ink); background: var(--mark); }
+ol.ladder li.next { color: var(--ink-3); border-style: dashed; }
+.pcard.locked { opacity: .72; }
+table.data.review th[scope], table.data.review tbody th { width: 22%; text-align: left; }
+table.data.review td { overflow-wrap: anywhere; }
+pre.filepeek.record { white-space: pre-wrap; max-height: 460px; overflow-y: auto; }
+table.data.review { table-layout: fixed; }
+table.data.review td:nth-child(2) { width: 150px; }
+@container main (max-width: 600px) {
+  table.data.review, table.data.review tbody, table.data.review tr, table.data.review th, table.data.review td { display: block; width: auto; }
+  table.data.review thead { display: none; }
+  table.data.review tr { padding: 10px 14px; border-bottom: 1px solid var(--rule); display: grid; gap: 4px; }
+  table.data.review tbody th, table.data.review td { padding: 0; border: 0; width: auto; }
+  table.data.review td:nth-child(2) { width: auto; }
+}

@@ -416,7 +416,9 @@
           h("button", { type: "button", class: "btn", onclick: () => exportRecord() }, "Export training record")),
         h("ol", { class: "days" }, DAYS.map((x) => { const p = dayProgress(x); return h("li", null, h("a", { class: "daybtn" + (x.n === d.n ? " current" : "") + (p.complete ? " done" : ""), href: "#/shift/" + x.n, "aria-current": x.n === d.n ? "page" : null },
           h("span", { class: "mono faint" }, "Day " + x.n), h("b", null, x.title), h("span", { class: "faint" }, `${p.done}/${p.total}`))); })),
-        h("p", { class: "faint" }, `${allDone} of ${DAYS.length} days complete.`),
+        allDone === DAYS.length
+          ? h("p", { class: "okbox" }, h("b", null, "Onboarding complete. "), "The job carries on in ", h("a", { href: "#/career" }, "Career"), ": daily shifts, assigned projects, promotions and reviews.")
+          : h("p", { class: "faint" }, `${allDone} of ${DAYS.length} days complete. After day ${DAYS.length}, the job carries on in `, h("a", { href: "#/career" }, "Career"), "."),
         h("div", { class: "shift-grid" },
           h("div", { class: "shift-main" },
             h("section", { class: "panel brief" },

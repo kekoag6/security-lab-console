@@ -215,7 +215,7 @@
       if (c.invDs) return verdicts().filter((v) => v.ds === c.invDs.ds).length >= c.invDs.n;
       if (c.labPart) return partDone(c.labPart);
       if (c.labParts) return c.labParts.every(partDone);
-      if (c.caseChecks) return (ext.allCases ? ext.allCases() : []).some((cs) => Object.values(cs.checks || {}).reduce((n, a) => n + a.filter(Boolean).length, 0) >= c.caseChecks);
+      if (c.caseChecks) return [].concat(Object.values((ext.allCases && ext.allCases()) || {})).some((cs) => Object.values(cs.checks || {}).reduce((n, a) => n + a.filter(Boolean).length, 0) >= c.caseChecks);
       return false;
     }
     const projectProgress = (p) => { const done = p.tasks.filter((t) => check(t.check)).length; return { done, total: p.tasks.length, complete: done === p.tasks.length }; };
@@ -253,6 +253,8 @@
       const plan = { queue, drill, project: project && project.id, planned: new Date().toISOString() };
       s.shifts[d] = plan; save(s); return plan;
     }
+    const drillTitle = (k, id) => { const x = k === "hunt" ? (window.HUNTS || []).find((y) => y.id === id) : ((window.SLC_WRITE || {}).EXERCISES || []).find((y) => y.id === id);
+      return `${k === "hunt" ? "hunt" : "write it"} ${id}${x ? ": " + x.title : ""}`; };
     const queueDone = (q) => verdicts().some((v) => v.ds === q.ds && v.alert === q.alert);
     function shiftStatus(plan) {
       const items = [...plan.queue.map(queueDone), plan.drill ? check({ [plan.drill[0]]: plan.drill[1] }) : true];
@@ -264,7 +266,7 @@
     function review() {
       const v = verdicts().filter((x) => x.label);
       const right = v.filter((x) => x.call === x.label).length;
-      const missedTp = v.filter((x) => x.label === "true_positive" && x.call === "benign");
+      const missedTp = v.filter((x) => x.call === "benign" && x.label !== "benign"); // closed something that needed action
       const overcalled = v.filter((x) => x.label === "benign" && x.call === "true_positive");
       const ev = events(); const hunts = ls.get("slc-hunt-done", []);
       const count = (pre) => Object.keys(ev).filter((k) => k.startsWith(pre)).length;
@@ -273,7 +275,7 @@
       const acc = v.length ? right / v.length : null;
       const areas = [
         ["Triage judgement", v.length >= 10 ? (acc >= 0.8 && !missedTp.length ? "strong" : acc >= 0.65 ? "meets" : "developing") : v.length ? "developing" : "not started",
-          v.length ? `${right} of ${v.length} calls matched the ground truth (${Math.round(100 * acc)}%). ${missedTp.length ? `${missedTp.length} real attack${missedTp.length > 1 ? "s" : ""} closed as benign: the costliest kind of mistake.` : "No real attack closed as benign."}${overcalled.length ? ` ${overcalled.length} benign alert${overcalled.length > 1 ? "s" : ""} called malicious: that costs the business time, not safety.` : ""}` : "No verdicts yet. Work the queue on your shift."],
+          v.length ? `${right} of ${v.length} calls matched the ground truth (${Math.round(100 * acc)}%). ${missedTp.length ? `${missedTp.length} alert${missedTp.length > 1 ? "s" : ""} that needed action closed as benign: the costliest kind of mistake.` : "Nothing that needed action was closed as benign."}${overcalled.length ? ` ${overcalled.length} benign alert${overcalled.length > 1 ? "s" : ""} called malicious: that costs the business time, not safety.` : ""}` : "No verdicts yet. Work the queue on your shift."],
         ["Hunting (KQL)", hunts.length >= 10 ? "strong" : hunts.length >= 5 ? "meets" : hunts.length ? "developing" : "not started", `${hunts.length} of 14 hunts solved.`],
         ["Scripting", count("write:") >= 8 ? "strong" : count("write:") >= 4 ? "meets" : count("write:") ? "developing" : "not started", `${count("write:")} of 11 write-it exercises solved, ${count("script:")} of 11 reading lessons done.`],
         ["Procedure (SOPs)", count("sop:") >= 7 ? "strong" : count("sop:") >= 4 ? "meets" : count("sop:") ? "developing" : "not started", `${count("sop:")} of 10 SOPs run with the coach.`],
@@ -338,7 +340,7 @@
       const proj = PROJECTS.find((p) => p.id === plan.project);
       const debrief = plan.queue.map((q) => { const v = verdicts().find((x) => x.ds === q.ds && x.alert === q.alert); if (!v) return null;
         const ok = v.call === v.label;
-        return h("li", { class: "db-" + (ok ? "good" : v.label === "true_positive" && v.call === "benign" ? "bad" : "warn") },
+        return h("li", { class: "db-" + (ok ? "ok" : v.call === "benign" && v.label !== "benign" ? "bad" : "warn") },
           h("b", null, `${q.alert}: `), ok ? "your call matches the ground truth. " : `you said ${v.call.replace(/_/g, " ")}, the answer is ${String(v.label).replace(/_/g, " ")}. `, v.rationale || ""); }).filter(Boolean);
       return h("section", { class: "panel" },
         h("div", { class: "blockhead" }, h("h3", null, `Today's shift, ${today()}`), h("p", null, st.complete ? "Shift complete. Same time tomorrow." : `${st.done} of ${st.total} done.`)),
@@ -349,7 +351,7 @@
                 h("div", { class: "tk-act" }, h("a", { class: "btn small", href: `#/investigate/${q.run}/${q.alert}/1` }, "Open the walkthrough")))); }),
           plan.drill ? (() => { const [k, id] = plan.drill; const done = check({ [k]: id });
             return h("li", { class: done ? "done" : "" }, h("span", { class: "tk-box", "aria-hidden": "true" }, done ? "✓" : ""),
-              h("div", { class: "tk-body" }, h("p", { class: "tk-t" }, `Drill: ${k === "hunt" ? "hunt " + id : "write-it " + id}`),
+              h("div", { class: "tk-body" }, h("p", { class: "tk-t" }, `Drill: ${drillTitle(k, id)}`),
                 h("div", { class: "tk-act" }, h("a", { class: "btn small", href: `#/${k}/${id}` }, "Go")))); })() : null,
           proj ? h("li", null, h("span", { class: "tk-box", "aria-hidden": "true" }, ""),
             h("div", { class: "tk-body" }, h("p", { class: "tk-t" }, `Project time: ${proj.title}`),
@@ -402,7 +404,7 @@
           h("thead", null, h("tr", null, h("th", null, "Area"), h("th", null, "Rating"), h("th", null, "Evidence"))),
           h("tbody", null, r.areas.map(([a, rating, note]) => h("tr", null, h("th", null, a), h("td", null, chip(...RATING[rating])), h("td", null, note)))))),
         r.missedTp.length ? h("section", { class: "panel card" }, h("h3", null, "Go back over these"),
-          h("p", { class: "faint" }, "Real attacks you closed as benign. Read the ground-truth rationale and redo the walkthrough."),
+          h("p", { class: "faint" }, "Alerts that needed action but you closed as benign. Read the ground-truth rationale and redo the walkthrough."),
           h("ul", { class: "lookfor" }, r.missedTp.map((x) => h("li", null, h("a", { href: `#/investigate/${x.run}/${x.alert}/1` }, x.alert), ` (${x.ds}): `, x.rationale || "")))) : null,
         h("section", { class: "panel card" }, h("h3", null, "Goals for the next review"),
           goals.length ? h("ul", { class: "lookfor" }, goals.map((p) => h("li", null, h("a", { href: "#/career/" + p.id }, p.title), p.core ? " (core)" : ""))) : h("p", null, "Every project at this level is done. Keep the daily shifts going.")));

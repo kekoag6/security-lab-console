@@ -64,7 +64,10 @@
                 return h("a", { href: "#/homelab/" + (p.steps.find((s) => !isDone(s)) || p.steps[0]).id, class: "lpb" + (n === p.steps.length ? " full" : n ? " some" : ""), title: `${p.title}: ${n}/${p.steps.length}` }, p.id.toUpperCase()); })),
             nx ? h("p", null, h("a", { class: "btn primary", href: "#/homelab/" + nx.id }, "Continue: " + nx.title), " ", h("span", { class: "faint" }, nx.part.title)) : h("p", { class: "okbox" }, "Every step is done. Time to show the lab."),
             h("h3", { class: "mt" }, "How to read a step"),
-            h("ul", { class: "legend-list" }, Object.entries(g.legend || {}).map(([k, v]) => h("li", null, h("b", null, k === "owner_only" ? "Owner only" : k[0].toUpperCase() + k.slice(1)), ": ", v)))),
+            h("ul", { class: "legend-list" }, Object.entries(g.legend || {}).map(([k, v]) => {
+              const label = k === "owner_only" ? "Owner only" : k[0].toUpperCase() + k.slice(1);
+              const text = String(v).replace(new RegExp("^" + label + ":\\s*", "i"), "");
+              return h("li", null, h("b", null, label), ": ", text); }))),
           skillTracker(g)),
         g.parts.map((p) => h("section", { class: "section" },
           h("header", null, h("h2", null, `${p.id.toUpperCase()}. ${p.title}`), h("p", { class: "faint" }, p.goal)),
@@ -86,7 +89,7 @@
         h("div", { class: "pagehead" }, h("div", null, h("h1", null, s.title),
           h("p", { class: "lab-badges" }, h("span", { class: "faint" }, "Where: "), placeChip(g, s.where), " ", s.owner_only ? ownerChip(g) : null, " ", statusChip(s)),
           h("p", null, s.why))),
-        s.owner_only ? h("p", { class: "warnbox" }, h("b", null, "Owner only. "), lg.owner_only || "", " Do this step yourself; no assistant or script should type it for you.") : null,
+        s.owner_only ? h("p", { class: "warnbox" }, h("b", null, "Owner only. "), String(lg.owner_only || "").replace(/^owner only:\s*/i, "").replace(/^./, (c) => c.toUpperCase()), ". Do this step yourself; no assistant or script should type it for you.") : null,
         h("div", { class: "lab-grid" },
           h("div", { class: "lab-main" },
             s.do.length ? h("section", { class: "lab-block do" }, h("h3", null, "Do", h("span", { class: "faint" }, " " + (lg.do || ""))), h("ol", null, s.do.map((x) => h("li", null, x)))) : null,
