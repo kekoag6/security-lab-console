@@ -278,7 +278,7 @@
         h("div", null,
           h("h1", null, "Security lab console"),
           h("p", null, "One view over three detection and response engineering projects: agent-assisted alert ", term("triage", "triage"), ", retrieval over detection content, and a detection ", term("homelab", "home lab"), ". Every number here is read from the projects' own output files.")),
-        h("div", { class: "src" },
+        h("div", { class: "intro-side" },
           h("p", null, "New to some of this? Start at ", h("a", { href: "#/learn" }, "Learn"), ", or ", h("a", { href: "#/investigate" }, "investigate an alert step by step"), "."),
           h("p", null, "Published investigations are on ", h("a", { href: s.links.github, rel: "noopener" }, "github.com/kekoag6"), ". This console links to them and copies nothing from them."))),
       h("div", { class: "projects" }, triage, rag, lab),
@@ -444,7 +444,7 @@
           data: { head: ["Step", "ok", "timeout", "error", "avg ms"], rows: stepNames.map((sn) => [sn, steps[sn].ok, steps[sn].timeout, steps[sn].error, (steps[sn].ms / Math.max(1, steps[sn].n)).toFixed(1)]) } }),
         card({ title: "Routed accuracy by alert type", term: "routed-accuracy", sub: "Share of each alert type that ended in the right place.", body: C.bars(typeRows, { max: 1, fmt: "pct", label: "Routed accuracy by alert type", labelWidth: 170 }),
           howto: h("p", null, "Overall accuracy hides weak spots. A low bar names the alert type whose rules or evidence need work.") }),
-        card({ title: "Time to decision", term: "mtta", wide: true, sub: "Minutes from proposal to the first human decision.", body: lat.length ? C.bars(lat, { label: "Minutes to decision", labelWidth: 210 }) : h("p", { class: "empty" }, "No decisions recorded in this run yet. Approve or reject an action below to see one."),
+        card({ title: "Time to decision", term: "mtta", wide: true, sub: "Minutes from proposal to the first human decision.", body: lat.length ? C.bars(lat, { label: "Minutes to decision", labelWidth: 210, subOnly: true }) : h("p", { class: "empty" }, "No decisions recorded in this run yet. Approve or reject an action below to see one."),
           howto: h("p", null, "The lab's stand-in for mean time to acknowledge. With synthetic data and one reviewer it shows the mechanics, not real SOC performance.") })));
   }
 

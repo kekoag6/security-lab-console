@@ -22,14 +22,17 @@
     const W = opts.width || 560, lw = opts.labelWidth || 150, rh = 26, pad = 6, H = rows.length * rh + pad * 2;
     const max = opts.max ?? Math.max(1e-9, ...rows.map((r) => r.value || 0));
     const g = svg(W, H, opts.label || "bar chart");
-    const span = W - lw - 70;
+    const valueText = (r) => (opts.subOnly && r.sub ? r.sub : fmt(r.value, opts.fmt) + (r.sub ? "  " + r.sub : ""));
+    // reserve room on the right for the longest value label so text never runs past the chart
+    const reserve = Math.min(W - lw - 40, 12 + Math.max(...rows.map((r) => valueText(r).length)) * 7);
+    const span = Math.max(40, W - lw - reserve);
     rows.forEach((r, i) => {
       const y = pad + i * rh;
       const w = Math.max(r.value ? 2 : 0, (r.value || 0) / max * span);
       g.append(s("text", { x: lw - 8, y: y + rh / 2 + 4, class: "ch-label", "text-anchor": "end" }, r.label));
       g.append(tip(s("rect", { x: lw, y: y + 5, width: w, height: rh - 10, class: "ch-bar " + (r.cls || "c-ink"), rx: 1 }),
         `${r.label}: ${fmt(r.value, opts.fmt)}${r.sub ? " (" + r.sub + ")" : ""}`));
-      g.append(s("text", { x: lw + w + 6, y: y + rh / 2 + 4, class: "ch-value" }, fmt(r.value, opts.fmt) + (r.sub ? "  " + r.sub : "")));
+      g.append(s("text", { x: lw + w + 6, y: y + rh / 2 + 4, class: "ch-value" }, valueText(r)));
     });
     return g;
   }
@@ -123,10 +126,11 @@
   /* Funnel: decreasing horizontal bars with counts and the share kept from the previous step. */
   function funnel(steps, opts = {}) {
     const W = opts.width || 620, rh = 34, H = steps.length * rh + 8, lw = 230;
-    const max = Math.max(1, steps[0]?.value || 1);
+    const max = Math.max(1, ...steps.map((st) => st.value || 0));
     const g = svg(W, H, opts.label || "funnel");
+    const reserve = 12 + Math.max(...steps.map((st) => (String(st.value) + (st.note ? "  " + st.note : "")).length)) * 7;
     steps.forEach((st, i) => {
-      const y = 4 + i * rh, w = Math.max(st.value ? 3 : 0, st.value / max * (W - lw - 90));
+      const y = 4 + i * rh, w = Math.max(st.value ? 3 : 0, st.value / max * (W - lw - reserve));
       g.append(s("text", { x: lw - 10, y: y + rh / 2 + 4, class: "ch-label", "text-anchor": "end" }, st.label));
       g.append(tip(s("rect", { x: lw, y: y + 6, width: w, height: rh - 12, class: "ch-bar " + (st.cls || "c-ink") }), `${st.label}: ${st.value}`));
       g.append(s("text", { x: lw + w + 8, y: y + rh / 2 + 4, class: "ch-value" }, String(st.value) + (st.note ? "  " + st.note : "")));
@@ -136,7 +140,7 @@
 
   /* Timeline: dots on a time axis, one row per lane. events: [{t: Date, lane, cls, title}] */
   function timeline(lanes, events, opts = {}) {
-    const W = opts.width || 760, L = 170, R = 20, rh = 30, T = 8, H = T + lanes.length * rh + 34;
+    const W = opts.width || 760, L = 170, R = 36, rh = 30, T = 8, H = T + lanes.length * rh + 34;
     const ts = events.map((e) => e.t.getTime());
     const t0 = Math.min(...ts), t1 = Math.max(...ts), span = Math.max(1, t1 - t0);
     const X = (t) => L + (t - t0) / span * (W - L - R);
@@ -145,6 +149,7 @@
     const step = days > 20 ? 7 : days > 8 ? 2 : 1;
     for (let d = 0; d <= days; d += step) {
       const t = t0 + d * 864e5, x = X(t);
+      if (t > t1) break; // never draw a tick past the data range
       g.append(s("line", { x1: x, x2: x, y1: T, y2: H - 28, class: "ch-grid" }));
       g.append(s("text", { x, y: H - 12, class: "ch-axis", "text-anchor": "middle" }, new Date(t).toISOString().slice(5, 10)));
     }
