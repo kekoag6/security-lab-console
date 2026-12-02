@@ -4,11 +4,12 @@ import vm from "node:vm";
 const root = new URL("../../site/", import.meta.url);
 const ctx = { window: {}, performance, atob, TextDecoder, console };
 vm.createContext(ctx);
-for (const f of ["assets/kql.js", "assets/hunts.js", "assets/mentor.js", "data/tables.js", "data/snapshot.js"]) vm.runInContext(readFileSync(new URL(f, root), "utf8"), ctx);
+for (const f of ["assets/kql.js", "assets/hunts.js", "assets/mentor.js", "assets/scripts.js", "data/tables.js", "data/snapshot.js"]) vm.runInContext(readFileSync(new URL(f, root), "utf8"), ctx);
 const { KQL, HUNTS, SLC_MENTOR_DATA: M, LAB_TABLES, SNAPSHOT } = ctx.window;
 const db = KQL.load(LAB_TABLES.datasets["data"]);
 const fails = [];
-const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "toolbox", "sops", "learn"];
+const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "toolbox", "sops", "scripts", "learn"];
+const LESSONS = ctx.window.SLC_SCRIPT_LESSONS;
 const alerts = SNAPSHOT.triage.datasets.data.alerts;
 const runIds = new Set(SNAPSHOT.triage.runs.map((r) => r.run_id));
 const sopIds = new Set(M.SOPS.map((s) => s.id));
@@ -18,6 +19,7 @@ const okHref = (href, where) => {
   if (parts[0] === "investigate" && parts[1]) { if (!runIds.has(parts[1])) fails.push(`${where}: unknown run in ${href}`); if (!alerts[parts[2]]) fails.push(`${where}: unknown alert in ${href}`); }
   if (parts[0] === "hunt" && parts[1] && !HUNTS.some((h) => h.id === parts[1])) fails.push(`${where}: unknown hunt in ${href}`);
   if (parts[0] === "sops" && parts[1] && !sopIds.has(parts[1])) fails.push(`${where}: unknown SOP in ${href}`);
+  if (parts[0] === "scripts" && parts[1] && !LESSONS.some((l) => l.id === parts[1])) fails.push(`${where}: unknown lesson in ${href}`);
 };
 let queries = 0;
 for (const s of M.SOPS) s.steps.forEach((st, i) => {
@@ -36,6 +38,7 @@ for (const d of M.DAYS) d.tasks.forEach((t) => {
   if (c.hunt && !HUNTS.some((h) => h.id === c.hunt)) fails.push(`${w}: unknown hunt ${c.hunt}`);
   if (c.inv && !alerts[c.inv]) fails.push(`${w}: unknown alert ${c.inv}`);
   if (c.sop && !sopIds.has(c.sop)) fails.push(`${w}: unknown SOP ${c.sop}`);
+  if (c.script && !LESSONS.some((l) => l.id === c.script)) fails.push(`${w}: unknown lesson ${c.script}`);
   if (!t.quiz && !Object.keys(c).length) fails.push(`${w}: task has no completion check`);
 });
 // data-based quiz answers must be true in the data
@@ -53,6 +56,22 @@ const enc = q('DeviceProcessEvents | where ProcessCommandLine has "-EncodedComma
 if (!enc.some((r) => r.DeviceName === "WS-ERIN01" && r.InitiatingProcessFileName === "agentexecutor.exe")) fails.push("q6: WS-ERIN01 parent is not agentexecutor.exe");
 if (q('ThreatIntelIndicators | where Indicator == "203.0.113.153"').length) fails.push("q7: 203.0.113.153 is on threat intel");
 if (!q('DeviceNetworkEvents | where RemoteIP == "203.0.113.153" | summarize n = count() by DeviceName').some((r) => r.DeviceName === "WS-JACK01" && r.n === 30)) fails.push("q7: WS-JACK01 does not make 30 connections");
+// script lessons: every note attaches to a line (homelab files read from the bundled snapshot), queries run
+let lessonNotes = 0;
+for (const L of LESSONS) {
+  let text = L.code;
+  if (!text) { const f = (SNAPSHOT.homelab.files || {})[L.source.file]; if (!f) { fails.push(`lesson ${L.id}: homelab file ${L.source.file} missing`); continue; }
+    let lines = f.text.split("\n"); if (L.source.section) { const [a, b] = L.source.section.map((x) => new RegExp(x)); const i = lines.findIndex((l) => a.test(l)); const j = lines.findIndex((l, k) => k > i && b.test(l)); if (i >= 0) lines = lines.slice(i, j > i ? j : undefined); } text = lines.join("\n"); }
+  const lines = text.split("\n"); const at = {};
+  L.notes.forEach((n) => { const re = new RegExp(n.m); const i = lines.findIndex((l, k) => !at[k] && re.test(l)); if (i < 0) fails.push(`lesson ${L.id}: note /${n.m}/ matches no line`); else { at[i] = 1; lessonNotes++; } });
+  if (L.hunt) { try { if (!KQL.run(L.hunt.q, db).rows.length) fails.push(`lesson ${L.id}: hunt query returns no rows`); } catch (e) { fails.push(`lesson ${L.id}: hunt query error: ${e.message}`); } }
+  L.quiz.forEach((q, i) => { if (!(q.a >= 0 && q.a < q.options.length)) fails.push(`lesson ${L.id} quiz ${i}: bad answer index`); });
+}
+// facts the lessons state
+if (!q('DeviceNetworkEvents | where RemoteIP == "203.0.113.88" | distinct DeviceName').map((r) => r.DeviceName).sort().join() === "WS-BOB01,WS-DAN01") fails.push("cradle: hosts contacting .88 changed");
+if (q('DeviceNetworkEvents | where DeviceName == "WS-ALICE01" and RemoteIP == "203.0.113.88"').length) fails.push("cradle: WS-ALICE01 now has a .88 connection; update the note");
+if (!q('DeviceNetworkEvents | where InitiatingProcessFileName =~ "rundll32.exe" and DeviceName == "WS-BOB01" | count')[0].Count === 40) fails.push("rundll32: WS-BOB01 count changed");
+if (!q('DeviceNetworkEvents | where InitiatingProcessFileName =~ "certutil.exe" | project RemoteUrl').some((r) => r.RemoteUrl === "http://203.0.113.88/a.bin")) fails.push("certutil: download URL changed");
 for (const [id, Q] of Object.entries(M.QUIZ)) if (!(Q.a >= 0 && Q.a < Q.options.length)) fails.push(`${id}: answer index out of range`);
-console.log(JSON.stringify({ sops: M.SOPS.length, days: M.DAYS.length, queries, failures: fails }, null, 1));
+console.log(JSON.stringify({ sops: M.SOPS.length, days: M.DAYS.length, queries, lessons: LESSONS.length, lessonNotes, failures: fails }, null, 1));
 process.exit(fails.length ? 1 : 0);

@@ -143,6 +143,7 @@ SecurityAlert
     conn_to_ti_ip: "The machine connected to an address on a threat-intel list.",
     beacon_periodicity: "Connections to the same destination came at regular intervals, like a heartbeat.",
     conn_to_known_cdn: "The connections went to a known CDN or update service.",
+    allowlisted_dest_unexpected_process: "An allow-listed destination (a CDN or update service) was contacted by a process that is not the one expected to use it. Attackers hide C2 behind trusted services, so who makes the connection matters as much as where it goes.",
     sender_domain_ti: "The sender's domain is on a threat-intel list.",
     lookalike_sender_domain: "The sender's domain imitates a legitimate one (a look-alike).",
     bulk_marketing_sender: "The sender is a known bulk-marketing service on the allow-list.",

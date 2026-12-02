@@ -472,8 +472,16 @@ def collect_homelab(root: Path, check_dirty: bool = True) -> dict:
                 "detections": _plain(_md_row(text, "Detections")),
                 "status": "built" if has_evidence else "planned",
             })
+    # Three of the owner's own homelab files, for the annotated script-reading lessons (read-only copies).
+    files = {}
+    for key, rel, max_lines in (("sigma_ex01", "detections/sigma/ex01_lsass_dump_comsvcs_proc_creation.yml", 80),
+                                ("kql_ex01", "detections/kql/ex01_lsass_dump_comsvcs.kql", 120),
+                                ("wazuh_setup", "scripts/linux/10-wazuh-server.sh", 48)):
+        f = _safe_path(root / rel)
+        if f.is_file():
+            files[key] = {"path": rel, "text": "\n".join(f.read_text(encoding="utf-8").splitlines()[:max_lines])}
     return {"source": {"project": "detection-homelab", **git_state(root, check_dirty)} if root.is_dir() else {"project": "detection-homelab"},
-            "exercises": exercises,
+            "exercises": exercises, "files": files,
             "stubbed": "Planned and scripted only. Nothing has been installed or run, so no exercise has telemetry yet."}
 
 

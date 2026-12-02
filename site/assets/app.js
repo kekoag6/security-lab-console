@@ -1203,7 +1203,7 @@
   }
 
   // ------------------------------------------------------------ routing and boot
-  const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "toolbox", "sops", "learn"];
+  const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "toolbox", "sops", "scripts", "learn"];
   function parseHash() {
     const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     state.page = PAGES.includes(parts[0]) ? parts[0] : "overview";
@@ -1211,6 +1211,7 @@
     state.learnKey = state.page === "learn" ? (parts[1] || null) : null;
     if (state.page === "hunt") state.huntId = parts[1] || null;
     if (state.page === "sops") state.sopId = parts[1] || null;
+    if (state.page === "scripts") state.scriptId = parts[1] || null;
     if (state.page === "shift") state.shiftDay = parts[1] ? parseInt(parts[1], 10) : null;
     if (state.page === "cases") { const nid = parts[1] || null; if (nid !== state.caseId) state.casePhase = null; state.caseId = nid; }
     if (state.page === "investigate") { state.invRun = parts[1] || null; state.invAlert = parts[2] || null; state.invStep = parseInt(parts[3] || "1", 10) || 1; }
@@ -1228,8 +1229,8 @@
       app.replaceChildren(h("div", { class: "panel placeholder" }, h("h1", null, "No snapshot"), h("p", null, "Build one with `python3 -m console.build`, or start live mode with `python3 -m console.serve`.")));
       return;
     }
-    const views = { shift: EXT.shift, sops: EXT.sops, hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: renderHomelab, learn: renderLearn, overview: renderOverview };
-    const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : state.page === "hunt" ? "hunt/" + state.huntId : state.page === "cases" ? "case/" + state.caseId : null;
+    const views = { scripts: EXT.scripts, shift: EXT.shift, sops: EXT.sops, hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: renderHomelab, learn: renderLearn, overview: renderOverview };
+    const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : state.page === "hunt" ? "hunt/" + state.huntId : state.page === "cases" ? "case/" + state.caseId : state.page === "scripts" ? "script/" + state.scriptId : null;
     const keepY = lastPage === state.page && invKey === lastInvKey ? window.scrollY : 0;
     app.replaceChildren(views[state.page]());
     window.scrollTo(0, keepY);

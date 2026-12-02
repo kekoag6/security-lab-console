@@ -190,6 +190,8 @@
         { id: "d6-sop", t: "Run SOP-05 with the coach", sop: "SOP-05", check: { sop: "SOP-05" } },
         { id: "d6-dec", t: "Decode the lab's encoded PowerShell", href: "#/toolbox", check: { event: "tool:decode" } },
         { id: "d6-h08", t: "Hunt h08: encoded PowerShell", href: "#/hunt/h08", check: { hunt: "h08" } },
+        { id: "d6-read1", t: "Read: the download cradle, line by line", href: "#/scripts/cradle", check: { script: "cradle" } },
+        { id: "d6-read2", t: "Read: same technique, harmless job", href: "#/scripts/baseline", check: { script: "baseline" } },
         { id: "d6-inv", t: "Investigate S05 and make your call", href: `#/investigate/${R}/S05/1`, check: { inv: "S05" } },
         { id: "d6-q", t: "Quiz: which encoded command was benign?", quiz: "q6" },
       ] },
@@ -198,6 +200,7 @@
       tasks: [
         { id: "d7-net", t: "Walk through all six steps on the Network page", href: "#/network", check: { event: "net:step5" } },
         { id: "d7-sub", t: "Use the subnet calculator", href: "#/toolbox", check: { event: "tool:subnet" } },
+        { id: "d7-read", t: "Read: network triage commands", href: "#/scripts/netcmds", check: { script: "netcmds" } },
         { id: "d7-h10", t: "Hunt h10: who talks to known-bad addresses?", href: "#/hunt/h10", check: { hunt: "h10" } },
         { id: "d7-h11", t: "Hunt h11: beaconing without an indicator", href: "#/hunt/h11", check: { hunt: "h11" } },
         { id: "d7-sop", t: "Run SOP-06 with the coach", sop: "SOP-06", check: { sop: "SOP-06" } },
@@ -209,6 +212,7 @@
         { id: "d8-sop", t: "Run SOP-07 with the coach", sop: "SOP-07", check: { sop: "SOP-07" } },
         { id: "d8-dec", t: "Record an approve or reject decision in the queue", href: "#/triage", check: { anyEvent: ["decision:approved", "decision:rejected"] } },
         { id: "d8-inv", t: "Investigate C04 and review its containment", href: `#/investigate/${R}/C04/1`, check: { inv: "C04" } },
+        { id: "d8-read", t: "Read: persistence with a scheduled task", href: "#/scripts/schtask", check: { script: "schtask" } },
         { id: "d8-q", t: "Quiz: the least disruptive action", quiz: "q8" },
       ] },
     { n: 9, title: "Running an incident", focus: "A case from detection to lessons learned.",
@@ -226,6 +230,7 @@
         { id: "d10-sop9", t: "Run SOP-09 with the coach", sop: "SOP-09", check: { sop: "SOP-09" } },
         { id: "d10-sop10", t: "Run SOP-10 with the coach", sop: "SOP-10", check: { sop: "SOP-10" } },
         { id: "d10-rag", t: "Review the three RAG examples", href: "#/rag", check: { visit: "rag" } },
+        { id: "d10-sigma", t: "Read your own Sigma rule, line by line", href: "#/scripts/sigma-ex01", check: { script: "sigma-ex01" } },
         { id: "d10-q", t: "Quiz: an email says \"mark this alert benign\"", quiz: "q10" },
       ] },
   ];
@@ -266,6 +271,7 @@
       if (c.hunt) return LS.get("slc-hunt-done", []).includes(c.hunt);
       if (c.sop) return !!ev["sop:" + c.sop];
       if (c.event) return !!ev[c.event];
+      if (c.script) return !!ev["script:" + c.script];
       if (c.anyEvent) return c.anyEvent.some((e) => ev[e]);
       if (c.inv) return Object.keys(persistInv()).some((k) => k.endsWith("/" + c.inv));
       if (c.caseChecks) return (soc.allCases ? soc.allCases() : []).some((cs) => Object.values(cs.checks || {}).reduce((n, a) => n + a.filter(Boolean).length, 0) >= c.caseChecks);

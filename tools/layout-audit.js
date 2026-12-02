@@ -12,8 +12,9 @@
    Text clipped on purpose by a scrolling box (the Hunt table list, query results) is ignored. */
 async function slcAudit(pages) {
   const R = "run-20261202T190336279401Z-baseline";
-  pages = pages || ["shift", "sops/SOP-05", "overview", `triage/${R}/E04`, `investigate/${R}/A01/4`, "cases", "hunt/h05",
-    "rag", "coverage", "homelab", "network", "toolbox", "learn"];
+  pages = pages || ["shift", "sops/SOP-05", "overview", "triage", `triage/${R}/E04`, `investigate/${R}/A01/4`, "cases", "hunt/h05",
+    "rag", "coverage", "homelab", "network", "toolbox", "scripts", "scripts/cradle", "scripts/sigma-ex01", "scripts/kql-ex01",
+    "scripts/wazuh-setup", "learn"];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const cls = (e) => (e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className) || "";
   const res = {};
@@ -44,7 +45,11 @@ async function slcAudit(pages) {
     for (const bx of vb) {
       if (bx.el.closest("table.results,.schema")) continue;
       const box = bx.el.closest(".chip,.btn,.filter,.callbtn,.phasebtn,.invstep,.rowbtn,.mode,.stage,.tchip,.src,.cm-cell,.panel,.card,.brand,.daybtn,.coach-pill");
-      if (!box) continue; const br = box.getBoundingClientRect();
+      if (!box) continue;
+      let scroller = null;
+      for (let e = bx.el; e && e !== box; e = e.parentElement) if (/(auto|scroll)/.test(getComputedStyle(e).overflowY)) { scroller = e; break; }
+      if (scroller) continue; // a row half-scrolled out of a list is normal, not a leak
+      const br = box.getBoundingClientRect();
       if (bx.rc.right > br.right + 2 || bx.rc.left < br.left - 2 || bx.rc.bottom > br.bottom + 2 || bx.rc.top < br.top - 2) issues.push(`escapes .${cls(box).split(" ").join(".")}: "${bx.t}"`);
     }
     const coach = document.querySelector("#coach:not([hidden]):not(.min)");
