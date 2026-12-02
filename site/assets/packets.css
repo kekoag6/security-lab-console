@@ -1,0 +1,77 @@
+/* Packets page (packets.js): a Wireshark-style capture view in the console's case-file style.
+   Kept in its own file so the page can change without touching app.css. No inline styles (CSP). */
+
+.pf-ws { padding: 14px 16px 12px; margin-top: 14px; min-width: 0; }
+.pf-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pf-input {
+  flex: 1 1 260px; min-width: 0; font: 13.5px/1.3 var(--mono); color: var(--ink);
+  padding: 8px 10px; background: #fbf8f1; border: 1.5px solid var(--rule-2); border-radius: var(--r);
+}
+.pf-input:focus { border-color: var(--ink); outline: none; box-shadow: 0 0 0 3px var(--mark-soft); }
+/* Wireshark colours its filter bar: green when the filter is valid, red when it is not. */
+.pf-input.ok { border-color: var(--benign); box-shadow: inset 5px 0 0 var(--benign); }
+.pf-input.bad { border-color: var(--tp); box-shadow: inset 5px 0 0 var(--tp); }
+.pf-input.ok:focus { box-shadow: inset 5px 0 0 var(--benign), 0 0 0 3px var(--mark-soft); }
+.pf-input.bad:focus { box-shadow: inset 5px 0 0 var(--tp), 0 0 0 3px var(--mark-soft); }
+.pf-err { font-size: 13px; color: var(--tp); margin: 6px 0 0; }
+.pf-err:empty { display: none; }
+pre.pf-caret { margin: 4px 0 0; font: 12.5px/1.4 var(--mono); color: var(--ink); white-space: pre; overflow-x: auto; }
+.pf-status { font-size: 12.5px; color: var(--ink-3); margin: 6px 0 0; overflow-wrap: anywhere; }
+.pf-opts { align-items: center; margin-top: 8px; }
+.pf-opts > span { font-size: 12.5px; }
+
+.pf-list { max-height: 330px; overflow: auto; margin-top: 10px; border: 1px solid var(--rule-2); background: #fbf8f1; }
+table.pkts { border-collapse: collapse; width: 100%; font: 12.5px/1.35 var(--mono); }
+table.pkts th {
+  position: sticky; top: 0; z-index: 1; background: var(--sheet-2); text-align: left; white-space: nowrap;
+  padding: 6px 8px; font: 700 10.5px/1.2 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3);
+  border-bottom: 1px solid var(--ink);
+}
+table.pkts td { padding: 4px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+table.pkts .num { text-align: right; }
+table.pkts tr.pk { cursor: pointer; }
+table.pkts tr.pk:hover td { background: var(--sheet-2); }
+table.pkts tr.pk.sel td { background: var(--mark-soft); }
+table.pkts tr.pk:focus { outline: none; }
+table.pkts tr.pk:focus-visible td { box-shadow: inset 0 2px 0 var(--ink), inset 0 -2px 0 var(--ink); }
+
+.pf-detail { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ink); min-width: 0; }
+.pf-detail h3 { font-size: 15px; overflow-wrap: anywhere; }
+.pf-sub { font: 400 12.5px/1.4 var(--mono); }
+.pf-detail details { border-bottom: 1px dashed var(--rule); padding: 5px 0; }
+.pf-detail summary { cursor: pointer; font: 700 12.5px/1.45 var(--mono); overflow-wrap: anywhere; }
+ul.pf-fields { list-style: none; margin: 4px 0 4px; padding: 0; font: 12.5px/1.5 var(--mono); }
+ul.pf-fields li { padding-left: 14px; overflow-wrap: anywhere; }
+ul.pf-fields li.ind-1 { padding-left: 30px; }
+ul.pf-fields li.ind-2 { padding-left: 46px; }
+ul.pf-fields li.ind-3 { padding-left: 62px; }
+button.pf-field {
+  font: inherit; color: var(--ink); background: none; border: 0; padding: 0 2px; margin: 0 -2px; text-align: left;
+  cursor: pointer; border-radius: var(--r); overflow-wrap: anywhere; max-width: 100%;
+}
+button.pf-field:hover, button.pf-field:focus-visible { background: var(--mark-soft); outline: none; }
+button.pf-field:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
+.pf-key { color: var(--ink-3); font-size: 11px; margin-left: 8px; }
+.pf-note { font-size: 12.5px; margin-top: 8px; }
+
+.pf-caps { margin-top: 12px; }
+a.filter { text-decoration: none; display: inline-flex; align-items: center; }
+a.filter[aria-current="page"] { color: var(--paper); border-color: var(--ink); background: var(--ink); }
+.pf-picker .pcard.current { border-color: var(--ink); box-shadow: inset 4px 0 0 var(--mark); }
+
+ol.pf-tasks, ol.pf-qs { margin: 0; padding-left: 20px; display: grid; gap: 14px; font-size: 14px; }
+ol.pf-tasks li, ol.pf-qs li { display: grid; gap: 6px; min-width: 0; }
+ol.pf-qs .seg .filter { text-align: left; white-space: normal; line-height: 1.3; }
+ul.pf-help { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; }
+ul.pf-help code { overflow-wrap: anywhere; }
+table.pf-syntax td.mono { white-space: normal; overflow-wrap: anywhere; }
+details.pf-syntaxfold > summary { cursor: pointer; font: 700 15px/1.3 var(--display); padding: 8px 0; border-bottom: 1px solid var(--ink); }
+
+@container main (max-width: 560px) {
+  .pf-ws { padding: 12px 10px 10px; }
+  .pf-opts > span { flex-basis: 100%; }
+  ul.pf-fields li.ind-1 { padding-left: 24px; }
+  ul.pf-fields li.ind-2 { padding-left: 34px; }
+  ul.pf-fields li.ind-3 { padding-left: 44px; }
+  .pf-key { display: block; margin-left: 0; }
+}

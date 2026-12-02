@@ -508,7 +508,8 @@
       const st = Math.min(Math.max(state.netStep || 0, 0), WEB_STEPS.length - 1); const step = WEB_STEPS[st];
       return h("div", { class: "page" },
         h("div", { class: "pagehead" }, h("div", null, h("h1", null, "Network"),
-          h("p", null, "How machines talk, and what that leaves in the logs. The map is drawn from the lab's synthetic connection logs; the walkthrough follows one click from typing an address to the traces a SOC can find."))),
+          h("p", null, "How machines talk, and what that leaves in the logs. The map is drawn from the lab's synthetic connection logs; the walkthrough follows one click from typing an address to the traces a SOC can find."),
+          h("p", null, "To see the same kinds of conversation packet by packet (the handshake, the DNS answer, the TLS server name, a beacon's rhythm), open ", h("a", { href: "#/packets" }, "Packets"), "."))),
         h("div", { class: "cards" },
           card({ title: "The lab network", term: "c2", wide: true, sub: "Internal machines (left) and where they connect (right). Line width is the number of connections. Everyday browser traffic is folded into one node.",
             body: h("div", null, svg, h("p", { class: "chart-note" }, h("span", { class: "lg bad" }), " threat intel  ", h("span", { class: "lg odd" }, ""), " unusual process or unknown destination  ", h("span", { class: "lg known" }), " watchlist (VPN, CDN)  ", h("span", { class: "lg every" }), " everyday web")),

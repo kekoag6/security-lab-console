@@ -15,7 +15,7 @@ async function slcAudit(pages) {
   const R = "run-20261202T190336279401Z-baseline";
   pages = pages || ["shift", "sops/SOP-05", "overview", "triage", `triage/${R}/E04`, `investigate/${R}/A01/4`, "cases", "hunt/h05",
     "rag", "coverage", "homelab", "network", "toolbox", "scripts", "scripts/cradle", "scripts/sigma-ex01", "scripts/kql-ex01",
-    "scripts/wazuh-setup", "write", "write/w02", "write/w05", "write/w08", "write/w09", "write/b01", "learn"];
+    "scripts/wazuh-setup", "write", "write/w02", "write/w05", "write/w08", "write/w09", "write/b01", "write/pk01", "packets", "packets/handshake", "packets/dns", "packets/tls", "packets/download", "packets/beacon", "packets/scan", "learn"];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const cls = (e) => (e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className) || "";
   const res = {};
