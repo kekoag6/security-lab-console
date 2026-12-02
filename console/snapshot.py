@@ -41,11 +41,28 @@ PUBLISHED_INVESTIGATIONS = [
 ]
 
 # The snapshot is public-facing in static mode. A build fails if any of these appear.
-DENYLIST = [
-    r"log\s*\(\s*n\s*\)", r"\blogn\b", r"internship", r"job[\s_-]*search", r"\bemployer\b",
-    r"relocat", r"/Users/", r"kekoagiron", r"-----BEGIN [A-Z ]*PRIVATE KEY",
+# Generic patterns ship with the code: local paths, private keys and common token formats.
+BASE_DENYLIST = [
+    r"/Users/", r"/home/[a-z]", r"-----BEGIN [A-Z ]*PRIVATE KEY",
     r"\bsk-[A-Za-z0-9]{16,}", r"\bghp_[A-Za-z0-9]{20,}", r"\bAKIA[0-9A-Z]{16}\b", r"api[_-]?key\s*[:=]",
 ]
+# Personal patterns (names of people, places or projects that must never appear) live in
+# console/privacy.local.txt, one regular expression per line, which git ignores. Keeping them out of
+# the source means publishing the code does not publish the list.
+LOCAL_DENYLIST_FILE = Path(__file__).with_name("privacy.local.txt")
+
+
+def load_local_denylist(path: Path = LOCAL_DENYLIST_FILE) -> list[str]:
+    if not path.is_file():
+        return []
+    pats = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()]
+    pats = [p for p in pats if p and not p.startswith("#")]
+    for p in pats:
+        re.compile(p)  # a typo in the local list must fail loudly, not silently match nothing
+    return pats
+
+
+DENYLIST = BASE_DENYLIST + load_local_denylist()
 
 RUN_DIR_RE = re.compile(r"^run-[A-Za-z0-9_.-]{1,120}$")
 

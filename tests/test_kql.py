@@ -49,7 +49,7 @@ class TablesBundleTests(unittest.TestCase):
             t = snapshot.collect_tables(root)
             self.assertEqual(list(t["datasets"]["data"]), ["SigninLogs"])
             self.assertNotIn("should not be read", json.dumps(t))
-            (root / "data" / "fixture" / "Notes.jsonl").write_text(json.dumps({"RowId": "N-1", "n": "from my LOG(N) Pacific internship"}) + "\n")
+            (root / "data" / "fixture" / "Notes.jsonl").write_text(json.dumps({"RowId": "N-1", "n": "copied from /Users/someone/private/notes.txt"}) + "\n")
             with self.assertRaises(snapshot.PrivacyViolation):
                 snapshot.collect_tables(root)
 

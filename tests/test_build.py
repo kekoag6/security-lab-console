@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -66,8 +67,20 @@ class SnapshotBuildTests(unittest.TestCase):
             snapshot.read_json(self.fake["root"] / ".env")
         self.assertNotIn("SECRET_SHOULD_NEVER_BE_READ", json.dumps(self.snap()))
 
+    def test_local_denylist_file_adds_patterns_and_rejects_bad_ones(self):
+        f = self.base / "privacy.local.txt"
+        f.write_text("# comment\n\nproject[- ]bluebird\n", encoding="utf-8")
+        self.assertEqual(snapshot.load_local_denylist(f), ["project[- ]bluebird"])
+        self.assertEqual(snapshot.load_local_denylist(self.base / "missing.txt"), [])
+        f.write_text("broken(\n", encoding="utf-8")
+        with self.assertRaises(Exception):
+            snapshot.load_local_denylist(f)
+        with mock.patch.object(snapshot, "DENYLIST", snapshot.BASE_DENYLIST + ["project[- ]bluebird"]):
+            with self.assertRaises(snapshot.PrivacyViolation):
+                snapshot.check_privacy({"note": "Project Bluebird roadmap"})
+
     def test_privacy_denylist_refuses_build(self):
-        bad = make_triage_root(self.base / "bad", description="Note from the LOG(N) Pacific internship")
+        bad = make_triage_root(self.base / "bad", description="Copied from /Users/someone/private/notes.txt")
         out = self.base / "bad-out.js"
         err = io.StringIO()
         with redirect_stderr(err):

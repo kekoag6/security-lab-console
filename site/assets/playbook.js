@@ -110,6 +110,17 @@ DeviceNetworkEvents
     | where NetworkMessageId == "${e.message_id || "<message id>"}"
     | project NetworkMessageId, ClickTime = Timestamp, AccountUpn, Url, ActionType
   ) on NetworkMessageId` },
+    user_cloud_activity: {
+      question: "Did the account change anything after it was taken over: MFA methods, app consents, inbox rules, mail sent?",
+      tables: ["AuditLogs", "EmailEvents", "SigninLogs", "Watchlist"],
+      why: "Attackers who get into a mailbox make themselves at home: they add their own MFA method, grant an app access, hide replies with an inbox rule, then mail everyone. These changes outlive a password reset, so they decide what recovery has to undo.",
+      kql: (e, t) => `let alertTime = datetime(${t});
+AuditLogs
+| where TimeGenerated between ((alertTime - 2h) .. (alertTime + 2h))
+| where InitiatedBy =~ "${e.user || "<user>"}"
+| where OperationName in~ ("User registered security info", "Consent to application",
+                           "New-InboxRule", "Set-InboxRule")
+| project TimeGenerated, OperationName, IPAddress, AppDisplayName, Permissions, RuleAction` },
     related_alerts: {
       question: "Has anything else fired on the same user, host or IP recently?",
       tables: ["SecurityAlert"],
@@ -160,6 +171,18 @@ SecurityAlert
     cmdline_ti_indicator: "A command line contains an address or domain from the threat-intel list.",
     conn_to_ti_domain: "The machine connected to a domain on the threat-intel list.",
     approved_phish_simulation: "The email is part of an approved phishing-awareness simulation, so clicks are expected and harmless.",
+    scripted_client_signin: "The successful sign-in came from a scripted client (a command-line tool or library user agent), not a browser or Office app, from an IP new for this user. Stolen tokens and passwords are usually replayed by scripts.",
+    signin_after_click: "A sign-in from a new IP followed within the hour after the user clicked a link. The link most likely led to a credential- or token-phishing page.",
+    slow_spray_pattern: "Low and slow: many accounts, one or two tries each, spread over a day from one source. Built to stay under per-account lockout and burst alerts.",
+    archive_staging: "A password-protected or split archive was built on the host. Attackers package data this way before taking it out, so content inspection cannot see inside.",
+    exfil_tool: "A tool made for copying files to remote storage (rclone, scp, curl uploads and similar) ran on the host. Combined with staging, it is the shape of data theft.",
+    doh_from_non_browser: "A program that is not a browser sent DNS-over-HTTPS queries. Malware uses DoH to hide its lookups inside ordinary HTTPS.",
+    dns_tunnel_pattern: "DNS queries carry long, encoded-looking names. Data or commands are being smuggled inside DNS names: DNS tunnelling.",
+    mfa_method_changed: "A new MFA method was registered from an IP the user has never signed in from. An attacker adding their own phone or app keeps access after a password reset.",
+    risky_oauth_consent: "The user granted an unapproved app broad permissions (mail, files, offline access). The app keeps that access with its own token, even after a password change.",
+    approved_oauth_consent: "The consent was to an app on the approved list. Normal business, and evidence against a malicious-consent story.",
+    suspicious_inbox_rule: "A new inbox rule forwards mail outside the company, deletes messages or hides them in an obscure folder: an attacker reading mail quietly and hiding replies.",
+    mass_outbound_email: "The account sent many messages to many outside recipients in a short time. A taken-over mailbox is often used for the next wave of phishing.",
   },
 
   actions: {
@@ -172,11 +195,11 @@ SecurityAlert
 
   /* Steps the policy layer always adds for each alert type (triage-agents policy.MANDATORY_STEPS). */
   mandatory: {
-    anomalous_signin: ["user_signin_history", "ip_reputation", "related_alerts"],
+    anomalous_signin: ["user_signin_history", "ip_reputation", "user_cloud_activity", "related_alerts"],
     password_spray: ["ip_signin_activity", "ip_reputation", "related_alerts"],
     suspicious_process: ["host_process_tree", "host_network", "related_alerts"],
     c2_beacon: ["host_network", "ip_reputation", "host_process_tree", "related_alerts"],
-    phishing_delivered: ["email_context", "user_signin_history", "related_alerts"],
+    phishing_delivered: ["email_context", "user_signin_history", "user_cloud_activity", "related_alerts"],
   },
 
   /* Suggested practice alerts (synthetic data set "data"). Why each one is worth doing. */

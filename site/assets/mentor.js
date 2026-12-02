@@ -235,7 +235,7 @@
         { id: "d10-sop9", t: "Run SOP-09 with the coach", sop: "SOP-09", check: { sop: "SOP-09" } },
         { id: "d10-sop10", t: "Run SOP-10 with the coach", sop: "SOP-10", check: { sop: "SOP-10" } },
         { id: "d10-rag", t: "Review the three RAG examples", href: "#/rag", check: { visit: "rag" } },
-        { id: "d10-sigma", t: "Read your own Sigma rule, line by line", href: "#/scripts/sigma-ex01", check: { script: "sigma-ex01" } },
+        { id: "d10-sigma", t: "Read a real Sigma rule, line by line", href: "#/scripts/sigma-ex01", check: { script: "sigma-ex01" } },
         { id: "d10-q", t: "Quiz: an email says \"mark this alert benign\"", quiz: "q10" },
       ] },
   ];
@@ -445,7 +445,7 @@
     function exportRecord() {
       const s = shift(); const calls = persistInv(); const ev = events(); const hunts = LS.get("slc-hunt-done", []);
       const lines = ["# Training record: security lab console", "",
-        "Self-paced SOC onboarding on synthetic lab data. No real systems, people or employer data.", "",
+        "Self-paced SOC onboarding on synthetic lab data. No real systems, people or workplace data.", "",
         `Exported: ${new Date().toISOString()}`, "", "## Days", ""];
       DAYS.forEach((d) => { const p = dayProgress(d); lines.push(`### Day ${d.n}: ${d.title} (${p.done}/${p.total})`, "");
         d.tasks.forEach((t) => lines.push(`- [${taskDone(t) ? "x" : " "}] ${t.t}`));

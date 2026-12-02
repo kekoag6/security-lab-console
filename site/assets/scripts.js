@@ -1,6 +1,6 @@
 /* Annotated script-reading lessons. Original annotations written for this console.
    Sources: the lab's synthetic logs (row IDs given), scripts written for the lesson (documentation
-   IPs only), and three of the owner's own detection-homelab files bundled at build time.
+   IPs only), and three detection-homelab files bundled at build time.
    Notes attach to lines by pattern, so edits to the homelab files do not misplace them; a test
    reports any note that stops matching. */
 (function () {
@@ -148,9 +148,9 @@
       quiz: [{ q: "Which command shows which process owns a network connection on Linux?", options: ["ss -tunap", "ip route", "dig +short"], a: 0, why: "ss with -p shows the process for each socket." }],
       terms: ["ip-address", "subnet", "port", "dns", "tcp"] },
 
-    { id: "sigma-ex01", lang: "Sigma", level: "core", title: "Read your own Sigma rule: LSASS dump via comsvcs",
+    { id: "sigma-ex01", lang: "Sigma", level: "core", title: "Read a real Sigma rule: LSASS dump via comsvcs",
       source: { kind: "homelab", file: "sigma_ex01" },
-      intro: "A Sigma rule from your detection-homelab repository. Sigma describes what to look for in a vendor-neutral way; tools convert it to KQL, Splunk SPL and others.",
+      intro: "A Sigma rule from the detection-homelab project, written alongside this console. Sigma describes what to look for in a vendor-neutral way; tools convert it to KQL, Splunk SPL and others.",
       notes: [
         { m: "^title:", flag: "info", note: "What the rule detects, in plain words. It becomes the alert name." },
         { m: "^id:", flag: "info", note: "A unique ID so the rule can be tracked across conversions and versions." },
@@ -174,9 +174,9 @@
       quiz: [{ q: "Why does the rule also check OriginalFileName?", options: ["To catch a renamed copy of rundll32", "Because Image is not logged", "To lower the severity"], a: 0, why: "Renaming rundll32.exe changes Image, but not the original file name embedded in the binary." }],
       terms: ["sigma", "detection-rule", "lsass", "credential-dumping"] },
 
-    { id: "kql-ex01", lang: "KQL", level: "core", title: "Read your own KQL detection",
+    { id: "kql-ex01", lang: "KQL", level: "core", title: "Read a real KQL detection",
       source: { kind: "homelab", file: "kql_ex01", section: ["A1\\.", "A2\\."] },
-      intro: "The Defender XDR version of the same detection, from your detection-homelab repository. This is the query a SOC would schedule as an analytics rule.",
+      intro: "The Defender XDR version of the same detection, from the detection-homelab project. This is the query a SOC would schedule as an analytics rule.",
       notes: [
         { m: "^DeviceProcessEvents$", flag: "info", note: "Defender for Endpoint's process-start table: one row per process launched." },
         { m: "ago\\(7d\\)", flag: "info", note: "Only the last seven days. Always bound time: it keeps queries fast and results relevant." },
@@ -190,9 +190,9 @@
       quiz: [{ q: "Why is contains used for \"#24\" instead of has?", options: ["has matches whole terms, and #24 is not a whole term", "contains is faster", "has does not work on command lines"], a: 0, why: "has uses word boundaries; a fragment like #24 needs a substring match." }],
       terms: ["kql", "mde", "detection-rule"] },
 
-    { id: "wazuh-setup", lang: "Bash", level: "stretch", title: "Read your own lab setup script",
+    { id: "wazuh-setup", lang: "Bash", level: "stretch", title: "Read a lab setup script",
       source: { kind: "homelab", file: "wazuh_setup" },
-      intro: "The first part of your homelab's Wazuh server setup script. Reading infrastructure scripts carefully is part of the job: what does it install, what does it open, and what does it do with secrets?",
+      intro: "The first part of the detection-homelab Wazuh server setup script. Reading infrastructure scripts carefully is part of the job: what does it install, what does it open, and what does it do with secrets?",
       notes: [
         { m: "^#!/usr/bin/env bash", flag: "info", note: "Run with whichever bash is first on PATH; more portable than a fixed /bin/bash." },
         { m: "^# NOT RUN YET", flag: "info", note: "An honest status line. Scripts that describe their own state save the next reader a lot of guessing." },
@@ -246,7 +246,7 @@
         const langs = [...new Set(LESSONS.map((x) => x.lang))];
         return h("div", { class: "page" },
           h("div", { class: "pagehead" }, h("div", null, h("h1", null, "Read scripts"),
-            h("p", null, "Line-by-line lessons on the code an analyst meets: attacker one-liners from the lab's logs, persistence tricks, an analyst's own script, network commands, and your own Sigma, KQL and setup scripts from detection-homelab. Click any marked line to read its note."))),
+            h("p", null, "Line-by-line lessons on the code an analyst meets: attacker one-liners from the lab's logs, persistence tricks, an analyst's own script, network commands, and the Sigma, KQL and setup scripts from detection-homelab. Click any marked line to read its note."))),
           langs.map((lg) => h("section", { class: "section" }, h("header", null, h("h2", null, lg)),
             h("div", { class: "practice" }, LESSONS.filter((x) => x.lang === lg).map((x) => h("a", { class: "panel pcard", href: "#/scripts/" + x.id },
               h("div", { class: "pc-top" }, chip(x.level === "start here" ? "accent" : "neutral", x.level), ev["script:" + x.id] ? chip("ok", "read") : null),
@@ -275,7 +275,7 @@
             n && SS.inline ? h("div", { class: "inline-note" }, flagChip(n.flag), " ", n.note) : null);
         }));
       const pos = marked.indexOf(sel);
-      const src = L.source.kind === "homelab" ? `From your detection-homelab repository: ${code.from}` : L.source.kind === "lab" ? `From the lab's synthetic logs: ${L.source.ref}` : L.source.ref;
+      const src = L.source.kind === "homelab" ? `From the detection-homelab project: ${code.from}` : L.source.kind === "lab" ? `From the lab's synthetic logs: ${L.source.ref}` : L.source.ref;
       return h("div", { class: "page" },
         h("p", { class: "crumbs" }, h("a", { href: "#/scripts" }, "Read scripts"), " / ", L.lang),
         h("div", { class: "pagehead" }, h("div", null, h("h1", null, L.title), h("p", null, L.intro), h("p", { class: "faint" }, src),

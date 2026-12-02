@@ -25,7 +25,7 @@ Design, data flow and the live server's threat model are on one page in [DESIGN.
 | **Hunt** | A KQL console that runs in the browser over the lab's full synthetic log tables (about 2,500 rows per data set), with a table and column browser, example queries, saved queries, a row count after every pipeline step, CSV download, and errors that explain the fix. Fourteen hunting exercises (counting, failures, MFA fatigue, password spray, threat-intel matches, encoded PowerShell, Office spawning shells, C2, beaconing without an indicator, phishing clicks, timelines, subnets) are checked against the data, with hints and solutions. |
 | **Network** | The lab's network drawn from its connection logs (threat-intel destinations, watchlisted ones, unusual processes, everyday traffic), a six-step walk through what happens when you open a website and what each step leaves in the logs, the ports worth knowing, and the network layers mapped to the security data each produces. |
 | **Toolbox** | Decoder (Base64, PowerShell -EncodedCommand, URL, hex) with the lab's encoded commands one click away; indicator extractor with defang/refang and lookups against the lab's threat intel, watchlist and logs; subnet calculator with the bits drawn; time converter; SHA-256 hasher. |
-| **Read scripts** | Eleven annotated reading lessons, the way a senior analyst would walk you through a file line by line. Attacker-style commands from the lab's synthetic logs (a PowerShell download cradle, certutil, rundll32 with comsvcs, a scheduled task, a cron job), defender scripts written for the console (a PowerShell baseline, a Python failed-logon counter, the network commands you reach for first), and three files from your own detection-homelab repository (its Sigma rule, its KQL detection and its Wazuh install script, read-only, cut to length). Each lesson: lines marked as red flag, worth knowing or good practice; click a line or use the arrow keys to read its note; what to look for; a check question; and, where the lab holds the evidence, a button that opens the matching hunt query. Nothing on this page runs; it teaches reading. |
+| **Read scripts** | Eleven annotated reading lessons, the way a senior analyst would walk you through a file line by line. Attacker-style commands from the lab's synthetic logs (a PowerShell download cradle, certutil, rundll32 with comsvcs, a scheduled task, a cron job), defender scripts written for the console (a PowerShell baseline, a Python failed-logon counter, the network commands you reach for first), and three files from the detection-homelab project (its Sigma rule, its KQL detection and its Wazuh install script, read-only, cut to length). Each lesson: lines marked as red flag, worth knowing or good practice; click a line or use the arrow keys to read its note; what to look for; a check question; and, where the lab holds the evidence, a button that opens the matching hunt query. Nothing on this page runs; it teaches reading. |
 | **Write scripts** | Eleven tickets from the senior analyst to solve with a script: nine in Python (standard library only) and two in Bash. Count failed sign-ins, find a password spray and check it against the watchlist, find MFA fatigue with real time windows, match connections against threat intel, decode every encoded PowerShell command, list Office documents that start shells, spot beaconing by its timing, extract and defang indicators from a report, build a host timeline, and two shell one-liners. Download the input files (built in the browser from the synthetic tables) and a starter script, run it on your own computer, paste the output, and the page checks it line by line, with hints, a reference solution and what a reviewer looks for. **The page never runs code**: you run your script yourself. |
 | **Detection RAG** | Recall@k curves and MRR for five retrieval variants on three question sets, recall by question type, the refusal gate as a dot plot, and every question. Then three example queries run against detection-rag's real code, showing access control, prompt injection and RAG poisoning step by step; what is in the library; and its 39 security tests with what each proves. |
 | **Coverage** | The MITRE ATT&CK Enterprise v20.1 matrix, marking which techniques the triage alert types, the RAG corpus and the homelab exercises touch. |
@@ -86,6 +86,18 @@ Tests (about 10 seconds; the real-project tests skip themselves when the project
 python3 -m unittest discover -s tests -t .
 ```
 
+## Publishing the static demo
+
+The static demo in `site/` is self-contained: relative paths, no server, no requests to other sites, and its Content-Security-Policy is set in the page itself. It works from disk and from any web host, including GitHub Pages under a sub-path. Everything in it is synthetic or comes from the three public projects.
+
+1. Rebuild and test: `python3 -m console.build`, then `python3 -m unittest discover -s tests -t .`. The build refuses to write a snapshot that matches the privacy denylist.
+2. In the repository's settings, under Pages, set the source to GitHub Actions.
+3. In the Actions tab, run **Publish static demo** (`.github/workflows/pages.yml`). It runs only when started by hand, never on push. The demo appears at `https://<user>.github.io/<repository>/`.
+
+Live mode is never published: it binds to 127.0.0.1 and needs the triage-agents CLI. In the published demo, approve and reject are simulated, and a visitor's shift progress, cases and saved queries stay in their own browser's storage.
+
+The privacy denylist has two parts. Generic patterns (local paths, private keys, common token formats) are in `console/snapshot.py`. Personal ones belong in `console/privacy.local.txt`, one regular expression per line; git ignores that file, so publishing the code does not publish the list.
+
 ## What the tests check
 
 - **Snapshot build** (`tests/test_build.py`):
@@ -121,7 +133,7 @@ python3 -m unittest discover -s tests -t .
 | | |
 |---|---|
 | ![My shift with the SOP coach](docs/screenshots/shift-coach.jpg) | ![Hunt](docs/screenshots/hunt.png) |
-| ![Read scripts: your own Sigma rule, annotated](docs/screenshots/scripts.png) | ![Write scripts: spot beaconing by its rhythm](docs/screenshots/write.png) |
+| ![Read scripts: a Sigma rule, annotated](docs/screenshots/scripts.png) | ![Write scripts: spot beaconing by its rhythm](docs/screenshots/write.png) |
 | ![Triage instruments](docs/screenshots/triage-instruments.png) | ![Investigate: practice alerts](docs/screenshots/investigate.png) |
 | ![A case](docs/screenshots/case.jpg) | ![Investigate: gathering evidence](docs/screenshots/investigate-evidence.png) |
 | ![Network](docs/screenshots/network.png) | ![Toolbox](docs/screenshots/toolbox.png) |
@@ -148,7 +160,7 @@ docs/screenshots/     screenshots
 
 - Fonts: Outfit, Work Sans and IBM Plex Mono, each under the SIL Open Font License 1.1, vendored unmodified from the ui-ux-pro-max plugin; licence texts are in `site/assets/fonts/`.
 - MITRE ATT&CK® names and IDs: © The MITRE Corporation, used under the ATT&CK terms of use.
-- Charts, glossary and all other code and text are original to this repository. No licence has been chosen for it yet.
+- Charts, glossary and all other code and text are original to this repository, released under the MIT License (see `LICENSE`). The fonts and ATT&CK data keep their own terms above.
 
 [triage-agents]: ../triage-agents
 [detection-rag]: ../detection-rag

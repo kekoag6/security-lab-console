@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 .DS_Store
 var/
+console/privacy.local.txt
