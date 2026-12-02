@@ -18,6 +18,8 @@ Design, data flow and the live server's threat model are on one page in [DESIGN.
 |---|---|
 | **Overview** | Headline numbers for each project with the caveats each project states, links to published investigations, and what is real. |
 | **Triage** | Run picker (baseline, fault-injection, held-out set, local-model runs), the six headline metrics, and instruments: a confusion matrix, a containment funnel, the verdict mix by run, alerts over time, worker health, routed accuracy by alert type and time to decision. Then every alert: the planner's steps, each worker's evidence with the cited log rows, policy findings, the judge's proposal against the final verdict, and the handoff note. Then the approval queue, ledger and dry-run log. |
+| **My shift** | A ten-day onboarding, as if you had just joined this SOC as a junior analyst. Each day has a briefing from the senior analyst, the live queue status, tickets that send you into the real tools (investigations, hunts, cases, the approval queue, the Toolbox, the Network page), a quiz, and an end-of-day debrief that reacts to what you actually did: your verdicts against the ground truth, your containment choices, your quiz attempts. Write a handover note each day and export a Markdown training record. The senior analyst is scripted guidance written for this console, not an AI model. |
+| **SOPs** | Ten standard operating procedures: alert triage, account compromise, password spray, phishing, suspicious process, C2 and beaconing, containment approvals, incident case handling, shift handover, and untrusted content in AI tools. Each step says what to do, what good looks like and what to write down, and opens the right tool or a prefilled query. **Run with the coach** and a panel stays beside you across pages, step by step. |
 | **Investigate** | A guided, eight-step walkthrough of any alert: read it, know the pattern (what would make it malicious or benign), plan the checks, gather the evidence (each check's question, an illustrative KQL query, and the cited log rows), weigh it and make your own call, check that call against the judge, the policy layer and the ground truth, decide on containment safely, and write the handoff. You predict before looking and decide before the answer is revealed; predictions, calls and notes stay in your browser tab. Eight practice alerts are suggested, each chosen to teach something different. |
 | **Cases** | Incident response, phase by phase (NIST lifecycle: preparation, detection and analysis, containment, eradication, recovery, lessons learned). Open a case from any alert and it starts with the alert, its evidence rows on a UTC timeline and its entities as indicators. Add timeline entries by pasting a log row ID, tick each phase's checklist, write the summary and notes, and export the case as a Markdown incident report. |
 | **Hunt** | A KQL console that runs in the browser over the lab's full synthetic log tables (about 2,500 rows per data set), with a table and column browser, example queries, saved queries, a row count after every pipeline step, CSV download, and errors that explain the fix. Fourteen hunting exercises (counting, failures, MFA fatigue, password spray, threat-intel matches, encoded PowerShell, Office spawning shells, C2, beaconing without an indicator, phishing clicks, timelines, subnets) are checked against the data, with hints and solutions. |
@@ -44,6 +46,7 @@ Design, data flow and the live server's threat model are on one page in [DESIGN.
 | Approver identity | **Unauthenticated.** It is a typed name. triage-agents documents the same gap; agent names such as `judge` or `system` are refused by its CLI. |
 | KQL engine | **A learning subset written for this console**, not Microsoft's engine. It follows real KQL names and semantics for what it supports (where, project, extend, summarize, order, top, take, distinct, count, subqueries with `in`, common functions) and says plainly when a real operator such as join is not supported. |
 | Cases, saved queries, exercise progress | **Stored in your browser** (localStorage) only. Export a case report or your saved queries to keep them. |
+| Mentor, SOPs, quizzes | **Scripted, not generated.** Original text written for this console. Briefings and debriefs read your activity from this browser's storage; nothing is sent anywhere and no model is called. Quiz answers that depend on data are verified against it in tests. |
 | Running scripts | **Deliberately not offered.** The server will not run arbitrary commands or scripts: a page that can execute commands is a remote-control hole into the machine. Queries and tools run safely in the browser; real attack scripts belong in the homelab VMs. |
 | Glossary, tooltips and walkthrough | **Original text** written for this console, not copied from vendor documentation. The KQL in the walkthrough is illustrative, written against this lab's synthetic tables, and never run. |
 
@@ -100,6 +103,8 @@ python3 -m unittest discover -s tests -t .
   - Against the real detection-rag, the probe and its security tests leave its code, tests, eval files and corpus unchanged, and a public caller never sees a restricted chunk.
 - **Teaching content** (`tests/test_content.py`): every signal, investigation step, action and alert type in the data has an explanation; the walkthrough's mandatory steps match triage-agents' `policy.py`; practice alerts exist; every tooltip key and glossary cross-link resolves.
 - **Query engine** (`tests/test_kql.py`, `tests/js/kql_check.mjs`): every Hunt exercise solution returns its expected answer from the real tables; every example query runs; ten common mistakes (unquoted string comparison, wrong case, `=` for `==`, trailing pipe, unsupported join, unknown table, unclosed string, empty `by`, aggregate outside summarize) raise an error that says how to fix it; `has`, `contains`, `contains_cs`, `bin`, `between` and default column names behave as in KQL. The bundled tables parse, pass the privacy check, and are built only from fixture files.
+- **Mentor content** (`tests/js/mentor_check.mjs`, run by `test_kql.py`): all 19 SOP queries run in the engine and return rows; every SOP and task link points at a real page, run, alert, hunt or SOP; every task has a completion check; the data-based quiz answers (MFA-fatigue signal, result codes, the VPN address, who clicked, the benign encoded command, the unflagged beacon) are true in the data.
+- **Layout** (`tools/layout-audit.js`): a devtools script that measures every text box on every page and reports overlaps, text escaping its box, chart labels past the edge, horizontal overflow, and anything hidden under the SOP coach. Run at 375, 820, 1024, 1180 and 1440 px with the coach open and closed: clean.
 - **Live server** (`tests/test_serve.py`):
   - It binds 127.0.0.1 with no way to change that.
   - Foreign Host headers, cross-origin POSTs, non-JSON bodies and preflights are refused.
@@ -112,7 +117,8 @@ python3 -m unittest discover -s tests -t .
 
 | | |
 |---|---|
-| ![Hunt](docs/screenshots/hunt.png) | ![A case](docs/screenshots/case.jpg) |
+| ![My shift with the SOP coach](docs/screenshots/shift-coach.jpg) | ![Hunt](docs/screenshots/hunt.png) |
+| ![A case](docs/screenshots/case.jpg) | ![Investigate: gathering evidence](docs/screenshots/investigate-evidence.png) |
 | ![Network](docs/screenshots/network.png) | ![Toolbox](docs/screenshots/toolbox.png) |
 | ![Investigate: practice alerts](docs/screenshots/investigate.png) | ![Investigate: gathering evidence](docs/screenshots/investigate-evidence.png) |
 | ![Triage instruments](docs/screenshots/triage-instruments.png) | ![Detection RAG](docs/screenshots/rag.png) |
@@ -127,8 +133,9 @@ console/snapshot.py   read-only collectors for the three projects, ATT&CK reader
 console/rag_probe.py  runs detection-rag's example queries and security tests (static build only)
 console/build.py      static build: writes site/data/snapshot.js
 console/serve.py      live server: 127.0.0.1 only, approve/reject via triage's CLI
-site/                 index.html, assets/{app.js, soc.js, kql.js, hunts.js, charts.js, glossary.js, playbook.js, app.css, fonts/},
+site/                 index.html, assets/{app.js, soc.js, mentor.js, kql.js, hunts.js, charts.js, glossary.js, playbook.js, app.css, fonts/},
                       data/snapshot.js, data/tables.js (full synthetic tables, loaded only by Hunt, Network and Toolbox)
+tools/layout-audit.js devtools layout audit (overlaps, leaks, overflow, coach coverage)
 tests/                unittest suite (synthetic fake project trees); tests/js/kql_check.mjs (engine checks, run by test_kql.py)
 docs/screenshots/     screenshots
 ```

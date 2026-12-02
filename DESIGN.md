@@ -34,6 +34,7 @@ The front end (`site/`) is vanilla HTML, CSS and JS with no dependencies: `chart
 - **Overview**: per-project headline numbers with each project's own caveats, links to the owner's published investigations (names and links only), and a "what is real" table.
 - **Triage**: run picker (baseline, fault, held-out data set, local-model and in-progress runs), metrics, seven instruments (confusion matrix, containment funnel, verdict mix by run, alerts over time, worker health, routed accuracy by type, time to decision), the alert list and per-alert evidence, the approval queue, ledger and dry-run log, and a table of every run.
 - **Investigate**: an eight-step walkthrough of any alert built from its run data and `playbook.js` (alert-type briefings, per-step questions and illustrative KQL, signal and action explanations, mandatory steps mirrored from triage-agents' policy). The learner predicts first and decides before the reveal; state lives in sessionStorage only.
+- **My shift** and **SOPs** (`mentor.js`): a ten-day onboarding with tasks whose completion is checked from local activity (an event log, hunt progress, kept verdicts, cases), quizzes, rule-based debriefs, and ten SOPs. The coach is a fixed panel that follows the learner across pages: a side column at 1400px and wider (content reflows into the remaining space), a compact docked bar below that with matching page padding, so it never covers text.
 - **Cases**: incident-response case management in localStorage, following the NIST lifecycle, with timelines seeded from alert evidence, row-ID lookups into the lab tables, and Markdown report export.
 - **Hunt**: `kql.js`, a KQL subset interpreter over `data/tables.js`, plus `hunts.js` exercises whose expected answers are verified in tests. No query leaves the browser.
 - **Network** and **Toolbox**: a network map from the connection logs, a web-request walkthrough, ports and layers; decoder, indicator extractor, subnet calculator, time and hash tools. All client-side.
@@ -45,6 +46,10 @@ The front end (`site/`) is vanilla HTML, CSS and JS with no dependencies: `chart
 ## Why the console does not run scripts
 
 The request was a platform to run everything through. Queries, decoding and analysis do run here, in the browser, over lab data. Arbitrary commands and scripts do not: a web page that can execute commands on the host is a remote-code-execution path, and the live server's whole design (loopback only, one fixed subprocess) exists to avoid that. Real attack scripts belong in the isolated homelab VMs, whose telemetry the console can show once it exists.
+
+## Layout robustness
+
+Grids respond to the width `main` actually has (container queries), not only the screen, so the sidebar and the coach column never squeeze content into overlap. Tables stack into labelled rows when their container is narrow. Chart value labels have reserved room and chart text is clipped to the chart. `tools/layout-audit.js` checks every page for overlapping or escaping text at any width.
 
 ## Teaching layer
 

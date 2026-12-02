@@ -5,6 +5,7 @@
   "use strict";
   window.SLC_EXT = function (api) {
     const { h, term, info, chip, card, dataTable, state, render, loadTables, C } = api;
+    const ev = (n) => (api.logEvent || (() => {}))(n);
     const K = window.KQL;
     const LS = {
       get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } },
@@ -27,14 +28,14 @@
     const HS = { ds: "data", query: localStorage.getItem("slc-hunt-query") || "SigninLogs\n| take 10", result: null, error: null, hints: 0, solved: null, open: {} };
     function huntRun() {
       localStorage.setItem("slc-hunt-query", HS.query);
-      try { HS.result = K.run(HS.query, db(HS.ds)); HS.error = null; }
+      try { HS.result = K.run(HS.query, db(HS.ds)); HS.error = null; ev("hunt:ran"); }
       catch (e) { HS.result = null; HS.error = e instanceof K.KQLError ? e : new K.KQLError("Unexpected problem: " + e.message, 0); }
       const ex = currentExercise();
       if (ex && HS.result && HS.ds === "data") {
         const cells = new Set(HS.result.rows.flatMap((r) => HS.result.columns.flatMap((c) => Array.isArray(r[c]) ? r[c].map(String) : [K.str(r[c])])));
         const ok = ex.expect.every((e) => cells.has(e)) && HS.result.rows.length <= ex.maxRows && HS.result.rows.length > 0;
         HS.solved = ok ? ex.id : null;
-        if (ok) { const done = new Set(LS.get("slc-hunt-done", [])); done.add(ex.id); LS.set("slc-hunt-done", [...done]); }
+        if (ok) { const done = new Set(LS.get("slc-hunt-done", [])); done.add(ex.id); LS.set("slc-hunt-done", [...done]); ev("hunt:" + ex.id); }
       }
       render();
     }
@@ -174,7 +175,7 @@
       const c = { id: newCaseId(), title: seed.title || "New case", created: new Date().toISOString(), updated: new Date().toISOString(),
         severity: seed.severity || "medium", status: "open", phase: "detect", alerts: seed.alerts || [], checks: {}, timeline: seed.timeline || [],
         iocs: seed.iocs || "", notes: "", summary: seed.summary || "" };
-      saveCases([...allCases(), c]);
+      saveCases([...allCases(), c]); ev("case:created");
       location.hash = "#/cases/" + c.id;
       return c;
     }
@@ -249,7 +250,7 @@
           h("div", { class: "case-meta" },
             h("label", { class: "field" }, h("span", null, "Severity ", info("severity")), sel("severity", ["low", "medium", "high"])),
             h("label", { class: "field" }, "Status", sel("status", ["open", "contained", "closed"])),
-            h("button", { type: "button", class: "btn primary", onclick: () => download(`${c.id}-incident-report.md`, caseMarkdown(getCase(id)), "text/markdown") }, "Export report"),
+            h("button", { type: "button", class: "btn primary", onclick: () => { ev("case:exported"); download(`${c.id}-incident-report.md`, caseMarkdown(getCase(id)), "text/markdown"); } }, "Export report"),
             h("button", { type: "button", class: "btn small reject", onclick: () => { if (confirm(`Delete ${c.id}? This cannot be undone.`)) { saveCases(allCases().filter((x) => x.id !== id)); location.hash = "#/cases"; } } }, "Delete"))),
         h("ol", { class: "phasebar", "aria-label": "Incident-response phases" }, PHASES.map((p, i) => { const arr = checks[p.key] || []; const n = arr.filter(Boolean).length;
           return h("li", null, h("button", { type: "button", class: "phasebtn" + (p.key === phase.key ? " current" : "") + (n === p.items.length ? " done" : ""), "aria-current": p.key === phase.key ? "step" : null,
@@ -366,7 +367,7 @@
     }
     function renderToolbox() {
       if (!window.LAB_TABLES) loadTables().then(() => render()).catch(() => {});
-      const dec = decode(TB.dec);
+      const dec = decode(TB.dec); if (dec.out) ev("tool:decode"); if (Object.keys(extractIocs(TB.ioc)).length) ev("tool:ioc");
       const iocs = extractIocs(TB.ioc);
       const sn = subnet(TB.cidr);
       const inR = sn && K.ipToInt(TB.ip) !== null ? K.inRange(TB.ip, TB.cidr) : null;
@@ -391,7 +392,7 @@
             howto: h("p", null, "Extracting indicators by hand is slow and error-prone. Each one is checked against the lab's threat intel and watchlist, and IPs against its logs. Defang indicators (hxxp, [.]) before pasting them into chat or tickets so nobody clicks them.") }),
           card({ title: "Subnet calculator", term: "ip-address", sub: "CIDR notation: address/prefix length.",
             body: h("div", { class: "tool" },
-              h("div", { class: "row2" }, h("label", { class: "field" }, "Range (CIDR)", h("input", { type: "text", value: TB.cidr, class: "mono", onchange: (e) => { TB.cidr = e.target.value; render(); } })),
+              h("div", { class: "row2" }, h("label", { class: "field" }, "Range (CIDR)", h("input", { type: "text", value: TB.cidr, class: "mono", onchange: (e) => { TB.cidr = e.target.value; ev("tool:subnet"); render(); } })),
                 h("label", { class: "field" }, "Is this IP inside?", h("input", { type: "text", value: TB.ip, class: "mono", onchange: (e) => { TB.ip = e.target.value; render(); } }))),
               sn ? h("div", null,
                 h("div", { class: "bits", "aria-label": "Address bits: network part and host part" }, [...sn.ipBin].map((b, i) => h("span", { class: (i < sn.bits ? "net" : "host") + (i % 8 === 7 && i < 31 ? " gap" : "") }, b))),
@@ -431,8 +432,8 @@
           return h("tr", null, h("td", null, k), h("td", { class: "mono" }, v), h("td", { class: "mono faint" }, defang(v)), h("td", null, hits.length ? hits.map(([c, t]) => [chip(c, t), " "]) : h("span", { class: "faint" }, "no match"))); })))));
     }
     function rerenderTool(key) {
-      if (key === "dec") { const o = document.getElementById("out-dec"); if (o) o.replaceChildren(decOut(decode(TB.dec))); }
-      if (key === "ioc") { const o = document.getElementById("out-ioc"); if (o) o.replaceChildren(iocOut(extractIocs(TB.ioc))); }
+      if (key === "dec") { const d = decode(TB.dec); if (d.out) ev("tool:decode"); const o = document.getElementById("out-dec"); if (o) o.replaceChildren(decOut(d)); }
+      if (key === "ioc") { const x = extractIocs(TB.ioc); if (Object.keys(x).length) ev("tool:ioc"); const o = document.getElementById("out-ioc"); if (o) o.replaceChildren(iocOut(x)); }
     }
 
     // ============================================================ NETWORK
@@ -515,7 +516,7 @@
                     h("p", null, "Hover a line for the process and port. Hunt exercises h10 and h11 find the same things with queries.")] }),
           card({ title: "What happens when you open a website", term: "tcp", wide: true, sub: `Step ${st + 1} of ${WEB_STEPS.length}: ${step.t}`,
             body: h("div", { class: "webstep" },
-              h("div", { class: "seg" }, WEB_STEPS.map((w, i) => h("button", { type: "button", class: "filter", "aria-pressed": String(i === st), onclick: () => { state.netStep = i; render(); } }, `${i + 1}. ${w.t}`))),
+              h("div", { class: "seg" }, WEB_STEPS.map((w, i) => h("button", { type: "button", class: "filter", "aria-pressed": String(i === st), onclick: () => { state.netStep = i; ev("net:step" + i); render(); } }, `${i + 1}. ${w.t}`))),
               seqDiagram(step),
               h("p", null, step.text), h("p", { class: "sees" }, h("b", null, "What the SOC can see: "), step.sees),
               h("p", { class: "faint" }, "Ideas: ", step.terms.map((t) => [term(t), " "]))) }),
@@ -539,6 +540,8 @@
       return h("div", { class: "scroll-x" }, svg);
     }
 
-    return { hunt: renderHunt, cases: renderCases, toolbox: renderToolbox, network: renderNetwork, createCaseFromAlert };
+    /* Open the Hunt page with a query already in the editor (used by SOP steps). */
+    function openHunt(q) { HS.query = q; HS.result = null; HS.error = null; state.huntId = null; if (location.hash !== "#/hunt") location.hash = "#/hunt"; else render(); }
+    return { hunt: renderHunt, cases: renderCases, toolbox: renderToolbox, network: renderNetwork, createCaseFromAlert, openHunt, allCases };
   };
 })();

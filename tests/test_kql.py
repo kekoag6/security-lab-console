@@ -20,6 +20,16 @@ class KqlEngineTests(unittest.TestCase):
         self.assertGreaterEqual(out.get("hunts", 0), 10)
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class MentorContentTests(unittest.TestCase):
+    def test_sops_days_and_quizzes_match_the_data(self):
+        r = subprocess.run(["node", str(REPO / "tests" / "js" / "mentor_check.mjs")], capture_output=True, text=True, timeout=120)
+        out = json.loads(r.stdout or "{}")
+        self.assertEqual(out.get("failures"), [], r.stdout + r.stderr)
+        self.assertEqual(out.get("sops"), 10)
+        self.assertEqual(out.get("days"), 10)
+
+
 class TablesBundleTests(unittest.TestCase):
     def test_committed_tables_bundle_parses_and_is_clean(self):
         js = (REPO / "site" / "data" / "tables.js").read_text(encoding="utf-8")

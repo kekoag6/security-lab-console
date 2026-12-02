@@ -63,6 +63,19 @@
   const stringify = (x) => typeof x === "string" ? x : Object.entries(x || {}).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : (typeof v === "object" ? JSON.stringify(v) : v)}`).join("  |  ");
   const humanize = (name) => name.replace(/^test_/, "").replace(/_/g, " ");
 
+  // ------------------------------------------------------------ activity log (local only)
+  /* What the learner has done, so the mentor can check work: first and last time of each event.
+     Stored in this browser only. */
+  function logEvent(name) {
+    try {
+      const all = JSON.parse(localStorage.getItem("slc-events") || "{}");
+      const now = new Date().toISOString();
+      all[name] = { first: (all[name] && all[name].first) || now, last: now, n: ((all[name] && all[name].n) || 0) + 1 };
+      localStorage.setItem("slc-events", JSON.stringify(all));
+    } catch (e) { /* storage full or blocked: the mentor just sees less */ }
+  }
+  window.SLC_EVENT = logEvent;
+
   // ------------------------------------------------------------ tooltips (glossary)
   /* term(): an inline word with a dotted underline that explains itself on hover, focus or tap.
      info(): a small "?" for labels whose text is not itself the glossary term. */
@@ -647,6 +660,7 @@
         const res = await fetch("/api/decision", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ run: run.run_id, action: a.action_id, decision, approver: who, note: state.note }) });
         const body = await res.json();
+        if (res.ok && body.ok) { logEvent("decision:" + (decision === "reject" ? "rejected" : "approved")); logEvent("decision:" + a.kind); }
         if (!res.ok) state.result = { ok: false, text: `Refused by the console server (${res.status}): ${body.error}` };
         else state.result = { ok: body.ok, text: `$ ${body.command}\nexit ${body.exit_code}\n${(body.stdout || "").trim().split("\n").slice(-1)[0] || ""}${body.stderr ? "\n" + body.stderr.trim() : ""}` };
         await loadLive();
@@ -664,6 +678,7 @@
       const rec = { action_id: a.action_id, approver: who, decision: decision === "reject" ? "rejected" : "approved", note: state.note,
         decided_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"), simulated: true };
       simAdd(run.run_id, a.action_id, rec);
+      logEvent("decision:" + rec.decision); logEvent("decision:" + a.kind);
       state.result = { ok: true, text: `[demo] simulated: ${rec.decision} ${a.action_id} (${a.kind} ${a.target}) by ${who}. Nothing was written to any ledger.` };
     }
     render();
@@ -1188,13 +1203,15 @@
   }
 
   // ------------------------------------------------------------ routing and boot
-  const PAGES = ["overview", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "toolbox", "learn"];
+  const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "toolbox", "sops", "learn"];
   function parseHash() {
     const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     state.page = PAGES.includes(parts[0]) ? parts[0] : "overview";
     if (state.page === "triage") { if (parts[1]) state.runId = parts[1]; if (parts[2]) state.alertId = parts[2]; }
     state.learnKey = state.page === "learn" ? (parts[1] || null) : null;
     if (state.page === "hunt") state.huntId = parts[1] || null;
+    if (state.page === "sops") state.sopId = parts[1] || null;
+    if (state.page === "shift") state.shiftDay = parts[1] ? parseInt(parts[1], 10) : null;
     if (state.page === "cases") { const nid = parts[1] || null; if (nid !== state.caseId) state.casePhase = null; state.caseId = nid; }
     if (state.page === "investigate") { state.invRun = parts[1] || null; state.invAlert = parts[2] || null; state.invStep = parseInt(parts[3] || "1", 10) || 1; }
   }
@@ -1211,7 +1228,7 @@
       app.replaceChildren(h("div", { class: "panel placeholder" }, h("h1", null, "No snapshot"), h("p", null, "Build one with `python3 -m console.build`, or start live mode with `python3 -m console.serve`.")));
       return;
     }
-    const views = { hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: renderHomelab, learn: renderLearn, overview: renderOverview };
+    const views = { shift: EXT.shift, sops: EXT.sops, hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: renderHomelab, learn: renderLearn, overview: renderOverview };
     const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : state.page === "hunt" ? "hunt/" + state.huntId : state.page === "cases" ? "case/" + state.caseId : null;
     const keepY = lastPage === state.page && invKey === lastInvKey ? window.scrollY : 0;
     app.replaceChildren(views[state.page]());
@@ -1223,6 +1240,9 @@
     lastLearnKey = state.page === "learn" ? state.learnKey : null;
     lastPage = state.page;
     lastInvKey = invKey;
+    logEvent("visit:" + state.page);
+    if (state.page === "investigate" && state.invAlert) logEvent(`visit:investigate:${state.invAlert}:${state.invStep}`);
+    if (EXT.renderCoach) EXT.renderCoach();
   }
   let tablesPromise = null;
   function loadTables() {
@@ -1235,7 +1255,9 @@
     });
     return tablesPromise;
   }
-  const EXT = window.SLC_EXT ? window.SLC_EXT({ h, term, info, chip, vchip, card, dataTable, fig, state, render, dsOf, runs, go, pct, num3, stringify, rowsWidget, decisionsOf, VERDICT, C, G, loadTables }) : {};
+  const API = { h, term, info, chip, vchip, card, dataTable, fig, state, render, dsOf, runs, go, pct, num3, stringify, rowsWidget, decisionsOf, VERDICT, C, G, loadTables, logEvent };
+  // Page modules register in order; each sees the API plus what earlier modules exported.
+  const EXT = [window.SLC_EXT, ...(window.SLC_EXTS || [])].filter(Boolean).reduce((acc, fn) => Object.assign(acc, fn({ ...API, ext: acc })), {});
   const openCaseBtn = (run, a, cls) => EXT.createCaseFromAlert ? h("button", { type: "button", class: "btn small " + (cls || ""), onclick: () => { loadTables().catch(() => {}); EXT.createCaseFromAlert(run, a); } }, "Open a case") : null;
 
   async function loadLive() {
