@@ -5,7 +5,7 @@ import vm from "node:vm";
 const root = new URL("../../site/", import.meta.url);
 const ctx = { window: {}, atob, TextDecoder, console };
 vm.createContext(ctx);
-for (const f of ["data/tables.js", "assets/write.js"]) vm.runInContext(readFileSync(new URL(f, root), "utf8"), ctx);
+for (const f of ["data/tables.js", "assets/winevents.js", "assets/write.js"]) vm.runInContext(readFileSync(new URL(f, root), "utf8"), ctx);
 const W = ctx.window.SLC_WRITE;
 const R = W.rowsOf(ctx.window.LAB_TABLES.datasets["data"]);
 const fails = [];
@@ -44,5 +44,13 @@ if (!(ans.w08.length === 8 && !ans.w08.some((l) => /19045|10\[\.\]20|powershell|
 if (!(has("w09", "excel.exe started cmd.exe") && has("w09", "certutil.exe connected to 203.0.113.88"))) fails.push("w09: the excel-cmd-certutil chain");
 if (!/203\.0\.113\.88$/.test(ans.b01[0] || "")) fails.push("b01: the MalwareDownload server is the top talker");
 if (!(ans.b02.length === 1 && ans.b02[0].includes("frank.mensah@corp.example"))) fails.push("b02: frank.mensah");
+// Windows event exercises: the facts their "after" notes state
+if (JSON.stringify(ans.win01) !== JSON.stringify(["2,Interactive,3", "3,Network,3", "5,Service,2", "7,Unlock,1", "10,RemoteInteractive,3"])) fails.push("win01: logon type counts changed: " + ans.win01);
+if (!(ans.win02.length === 1 && ans.win02[0] === "bob.okafor,10.20.1.12,4,svc-backup;svc-print;svc-sql;svc-web")) fails.push("win02: expected only bob.okafor's burst: " + ans.win02);
+if (!(ans.win03.length === 5 && has("win03", "WS-DAN01,explorer.exe > excel.exe > cmd.exe > certutil.exe") && has("win03", "DC01,explorer.exe > cmd.exe > ntdsutil.exe")
+  && has("win03", "WS-GRACE01,explorer.exe > updater.exe > rundll32.exe") && has("win03", "WS-ERIN01,explorer.exe > control.exe > rundll32.exe"))) fails.push("win03: chains changed: " + ans.win03);
+if (JSON.stringify(ans.win04) !== JSON.stringify(["SRV-APP01,wmiprvse.exe,0x1410,1", "WS-GRACE01,rundll32.exe,0x1FFFFF,1"])) fails.push("win04: LSASS readers changed: " + ans.win04);
+// the trap the win04 ticket warns about: a text search for "10" would also catch Defender's 0x1000
+if (!W.buildFile("sysmon.jsonl", R).includes('"GrantedAccess":"0x1000"')) fails.push("win04: no 0x1000 decoy in sysmon.jsonl");
 console.log(JSON.stringify({ exercises: out, failures: fails }));
 process.exitCode = fails.length ? 1 : 0;

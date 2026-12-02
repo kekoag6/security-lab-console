@@ -7,6 +7,7 @@
   "use strict";
 
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // plain code-point order, same as Python's sorted()
+  const WIN = () => window.SLC_WINLOG; // synthetic Windows events (winevents.js)
   const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
   /* ---------------- input files, built from the lab tables ---------------- */
@@ -53,6 +54,9 @@
     "processes.jsonl": { what: "Process starts, one JSON object per line, oldest first. InitiatingProcessFileName is the parent.", build: (R) => jsonl(R.processes, COLS.processes) },
     "threat_intel.csv": { what: "The lab's threat-intel indicators (IPs, domains, a hash).", build: (R) => csv(R.intel, COLS.intel) },
     "watchlist.csv": { what: "Known, expected things: corporate VPN exits, CDNs, bulk mail senders.", build: (R) => csv(R.watchlist, COLS.watchlist) },
+    "security.jsonl": { what: "Windows Security events (4624, 4625, 4672, 4688, 4720, 4732, 4768, 4769, 1102), one JSON object per line, oldest first. EventID is a number; every EventData value is text, as in the raw XML. 1102 keeps its fields in UserData.", build: () => WIN().files.security() },
+    "sysmon.jsonl": { what: "Sysmon events (1, 3, 10, 11, 13), one JSON object per line, oldest first. EventData values are text.", build: () => WIN().files.sysmon() },
+    "sysmon.xml": { what: "The same Sysmon events as raw XML, the way an export from Event Viewer or wevtutil looks, wrapped in one <Events> element.", build: () => WIN().files.sysmonXml() },
     "report.txt": { what: "A short incident note in free text, the kind pasted into a ticket.", build: () => REPORT },
   };
 
@@ -568,6 +572,227 @@ for ts, row_id, detail in sorted(events):
       after: "One account fell: frank.mensah signed in from the spraying IP. That account needs a password reset and session revocation, and its activity after that sign-in needs a look.",
       terms: ["bash", "password-spray", "authentication"],
       expected: (R) => R.signins.filter((r) => r.IPAddress === "203.0.113.99" && r.ResultType === "0").map((r) => `${r.TimeGenerated} ${r.UserPrincipalName} ${r.AppDisplayName}`) },
+
+    /* ---------- Windows event logs: the synthetic Security and Sysmon events from winevents.js ---------- */
+    { id: "win01", lang: "Python", group: "Windows event logs", level: "start here", title: "Logons by type",
+      ticket: "For the logon review, count the successful logons (event 4624) in security.jsonl by logon type. Leave out computer accounts (names ending in $): they log on all day and drown everything else.",
+      why: "LogonType is the first thing to read in any logon event: at the keyboard, over the network, as a service, or by Remote Desktop. Counting by it shows what normal looks like and what stands out.",
+      files: ["security.jsonl"],
+      output: { spec: "One line per logon type: type,name,count. In order of the type number. Names: 2 Interactive, 3 Network, 5 Service, 7 Unlock, 10 RemoteInteractive.", example: "2,Interactive,12", ordered: true },
+      hints: ["json.loads(line) turns each line into a dictionary. event[\"EventID\"] is a number; the values inside event[\"EventData\"] are text.", "Check the EventID before you touch EventData: one event in the file (1102) keeps its fields in UserData instead.", "LogonType is text, so \"10\" sorts before \"2\". sorted(counts, key=int) sorts by the number."],
+      starter: PY_HEAD + String.raw`import json
+from collections import Counter
+
+NAMES = {"2": "Interactive", "3": "Network", "4": "Batch", "5": "Service", "7": "Unlock",
+         "8": "NetworkCleartext", "9": "NewCredentials", "10": "RemoteInteractive", "11": "CachedInteractive"}
+
+counts = Counter()
+with open("security.jsonl", encoding="utf-8") as f:
+    for line in f:
+        event = json.loads(line)
+        # TODO: keep only 4624 events, skip TargetUserName ending in "$", count LogonType
+
+# TODO: print type,name,count in order of the type number
+`,
+      solution: PY_HEAD + String.raw`import json
+from collections import Counter
+
+NAMES = {"2": "Interactive", "3": "Network", "4": "Batch", "5": "Service", "7": "Unlock",
+         "8": "NetworkCleartext", "9": "NewCredentials", "10": "RemoteInteractive", "11": "CachedInteractive"}
+
+counts = Counter()
+with open("security.jsonl", encoding="utf-8") as f:
+    for line in f:
+        event = json.loads(line)
+        if event["EventID"] != 4624:
+            continue
+        data = event["EventData"]
+        if data["TargetUserName"].endswith("$"):
+            continue
+        counts[data["LogonType"]] += 1
+
+for logon_type in sorted(counts, key=int):
+    print(f"{logon_type},{NAMES.get(logon_type, 'Unknown')},{counts[logon_type]}")
+`,
+      review: ["Filters on EventID before reading EventData, so the 1102 event (UserData) cannot crash it.", "Sorts logon types as numbers, not as text.", "Names the codes in one table, with a fallback for codes it does not know."],
+      stretch: "Print the type 10 logons themselves (time, host, user, source IP) and mark the ones followed by a 4672 with the same logon ID: those were admin sessions.",
+      after: "Three Remote Desktop logons: grace.lee to SRV-APP01 (an IT admin), ivy.patel to SRV-APP01, and adm-tmp to DC01 at 01:27 from a workstation. The count tells you where to look; the next question is who, from where, to what.",
+      terms: ["logon-type", "windows-event-log", "json-lines"],
+      expected: () => { const m = {}; WIN().EVENTS.filter((e) => e.id === 4624 && !e.data.TargetUserName.endsWith("$")).forEach((e) => { m[e.data.LogonType] = (m[e.data.LogonType] || 0) + 1; });
+        const N = { 2: "Interactive", 3: "Network", 5: "Service", 7: "Unlock", 10: "RemoteInteractive" };
+        return Object.keys(m).sort((a, b) => a - b).map((t) => `${t},${N[t]},${m[t]}`); } },
+
+    { id: "win02", lang: "Python", group: "Windows event logs", level: "core", title: "Kerberoasting: RC4 tickets in a burst",
+      ticket: "Check the 4769 events in security.jsonl for Kerberoasting: any account that requested RC4 service tickets (TicketEncryptionType 0x17) for three or more different user-run services. A user-run service is one whose ServiceName does not end in $ and is not krbtgt. Tell me who, from where, and which services.",
+      why: "Kerberoasting needs no privileges and nothing fails, so there is no error to alert on. The shape is the signal: one account, several user-run services, the weak RC4 encryption.",
+      files: ["security.jsonl"],
+      output: { spec: "One line per account and source: account,ip,count,services. The account in lowercase without the @REALM, the IP without the ::ffff: prefix, the services sorted and joined with ;. Most services first; ties by account.", example: "someone,10.20.1.99,3,svc-a;svc-b;svc-c", ordered: true },
+      hints: ["TargetUserName in 4769 is the account that asked, written like bob.okafor@CORP.EXAMPLE: split(\"@\")[0].lower().", "IpAddress is an IPv4 address in IPv6 form (::ffff:10.20.1.12). str.removeprefix(\"::ffff:\") strips it.", "A defaultdict(set) keyed by (account, ip) collects distinct services; len() of the set is the count."],
+      starter: PY_HEAD + String.raw`import json
+from collections import defaultdict
+
+services = defaultdict(set)   # (account, ip) -> set of service names
+with open("security.jsonl", encoding="utf-8") as f:
+    for line in f:
+        event = json.loads(line)
+        # TODO: keep 4769 events with TicketEncryptionType "0x17" whose ServiceName
+        #       does not end in "$" and is not krbtgt; add the service to services[(account, ip)]
+
+# TODO: print account,ip,count,services for 3 or more services
+`,
+      solution: PY_HEAD + String.raw`import json
+from collections import defaultdict
+
+services = defaultdict(set)   # (account, ip) -> set of service names
+with open("security.jsonl", encoding="utf-8") as f:
+    for line in f:
+        event = json.loads(line)
+        if event["EventID"] != 4769:
+            continue
+        d = event["EventData"]
+        service = d["ServiceName"]
+        if d["TicketEncryptionType"] != "0x17" or service.endswith("$") or service.lower() == "krbtgt":
+            continue
+        account = d["TargetUserName"].split("@")[0].lower()
+        ip = d["IpAddress"].removeprefix("::ffff:")
+        services[(account, ip)].add(service)
+
+hits = [(account, ip, sorted(names)) for (account, ip), names in services.items() if len(names) >= 3]
+for account, ip, names in sorted(hits, key=lambda h: (-len(h[2]), h[0])):
+    print(f"{account},{ip},{len(names)},{';'.join(names)}")
+`,
+      review: ["Compares the encryption type as the text \"0x17\", the way the event stores it.", "Counts distinct services per account and source, so repeated tickets for one service do not inflate the count.", "Normalises the account and IP before grouping, so the result can be joined with logon events."],
+      stretch: "Add time: only count tickets requested within five minutes of each other. Then look up what the same source IP did in the next two days.",
+      after: "One account: bob.okafor's workstation asked for four RC4 service tickets in under three seconds. Two lone RC4 requests (an application server and an old print client) stay under the threshold: RC4 on its own is a hygiene finding, the burst is the attack. A day later svc-backup, one of the four, logged on to DC01 from the same machine.",
+      terms: ["kerberoasting", "service-ticket", "kerberos-encryption-type"],
+      expected: () => { const m = {};
+        WIN().EVENTS.filter((e) => e.id === 4769 && e.data.TicketEncryptionType === "0x17" && !e.data.ServiceName.endsWith("$") && e.data.ServiceName.toLowerCase() !== "krbtgt").forEach((e) => {
+          const k = e.data.TargetUserName.split("@")[0].toLowerCase() + "," + e.data.IpAddress.replace(/^::ffff:/, ""); (m[k] = m[k] || new Set()).add(e.data.ServiceName); });
+        return Object.entries(m).filter(([, s]) => s.size >= 3).sort((a, b) => b[1].size - a[1].size || cmp(a[0], b[0])).map(([k, s]) => `${k},${s.size},${[...s].sort(cmp).join(";")}`); } },
+
+    { id: "win03", lang: "Python", group: "Windows event logs", level: "stretch", title: "Walk the process tree in raw XML",
+      ticket: "sysmon.xml is a raw export. For every process start (Sysmon event 1) of certutil.exe, ntdsutil.exe or rundll32.exe, give me its chain of parents as far as the export goes, so I can see what launched each one.",
+      why: "Process IDs are reused, so parents are matched by ProcessGuid. And raw XML is what you get from Event Viewer, wevtutil and many forensic collections, namespaces and all.",
+      files: ["sysmon.xml"],
+      output: { spec: "One line per process: time,host,chain. The time is UtcTime to the second, the host is the short name (DC01, not DC01.corp.example), and the chain runs from the oldest ancestor to the process, program names in lowercase joined with \" > \". The oldest ancestor is the ParentImage of the earliest event 1 the chain reaches. Oldest first.", example: "2026-11-01 10:00:00,WS-EXAMPLE01,explorer.exe > cmd.exe > certutil.exe", ordered: true },
+      hints: ["Every element is in the namespace http://schemas.microsoft.com/win/2004/08/events/event. Pass namespaces={\"e\": \"...\"} and write e:Event, e:System/e:EventID, e:EventData/e:Data.", "Build a dictionary for each event 1: {d.get(\"Name\"): d.text or \"\" for d in event.findall(\"e:EventData/e:Data\", NS)}. Keep them all in a second dictionary keyed by ProcessGuid.", "Image paths use backslashes, which os.path does not split on macOS or Linux. ntpath.basename splits Windows paths anywhere."],
+      starter: PY_HEAD + String.raw`import ntpath
+import xml.etree.ElementTree as ET
+
+NS = {"e": "http://schemas.microsoft.com/win/2004/08/events/event"}
+WATCH = {"certutil.exe", "ntdsutil.exe", "rundll32.exe"}
+
+
+def name(path):
+    return ntpath.basename(path).lower()
+
+
+starts = {}   # ProcessGuid -> that process's event 1 fields
+order = []    # every event 1, in file order
+for event in ET.parse("sysmon.xml").getroot().findall("e:Event", NS):
+    # TODO: keep event 1 only; read its Data fields and the Computer into a dictionary
+    pass
+
+for p in order:
+    # TODO: for watched programs, follow ParentProcessGuid through starts, then print the chain
+    pass
+`,
+      solution: PY_HEAD + String.raw`import ntpath
+import xml.etree.ElementTree as ET
+
+NS = {"e": "http://schemas.microsoft.com/win/2004/08/events/event"}
+WATCH = {"certutil.exe", "ntdsutil.exe", "rundll32.exe"}
+
+
+def name(path):
+    return ntpath.basename(path).lower()
+
+
+starts = {}   # ProcessGuid -> that process's event 1 fields
+order = []    # every event 1, in file order
+for event in ET.parse("sysmon.xml").getroot().findall("e:Event", NS):
+    if event.findtext("e:System/e:EventID", namespaces=NS) != "1":
+        continue
+    data = {d.get("Name"): d.text or "" for d in event.findall("e:EventData/e:Data", NS)}
+    data["Computer"] = event.findtext("e:System/e:Computer", namespaces=NS)
+    starts[data["ProcessGuid"]] = data
+    order.append(data)
+
+for p in order:
+    if name(p["Image"]) not in WATCH:
+        continue
+    chain = [name(p["Image"])]
+    node = p
+    while node["ParentProcessGuid"] in starts:
+        node = starts[node["ParentProcessGuid"]]
+        chain.append(name(node["Image"]))
+    chain.append(name(node["ParentImage"]))
+    host = p["Computer"].split(".")[0]
+    print(f"{p['UtcTime'][:19]},{host},{' > '.join(reversed(chain))}")
+`,
+      review: ["Joins parent and child on ProcessGuid, never on ProcessId.", "Uses the XML namespace instead of stripping it with string replacement.", "Splits Windows paths with ntpath, so the script gives the same answer on any operating system.", "Parses only a file you exported yourself. XML from an untrusted source can carry entity tricks; for that, the third-party defusedxml package is the safer parser."],
+      stretch: "Add each process's user and integrity level to the line, and flag chains whose first program after explorer.exe lives in a user-writable folder.",
+      after: "Five chains, four of them the lab's incidents: a Temp-folder updater dumping LSASS on WS-GRACE01, the msupd.dll implant on WS-BOB01, ntdsutil on DC01, and Excel to cmd to certutil on WS-DAN01. The fifth, control.exe starting rundll32 for desk.cpl on WS-ERIN01, is Windows opening a Control Panel page: the parent is what clears it.",
+      terms: ["process-guid", "event-xml", "sysmon"],
+      expected: () => { const starts = {}; const order = [];
+        WIN().EVENTS.filter((e) => e.id === 1).forEach((e) => { const d = Object.assign({ host: e.host }, e.data); starts[d.ProcessGuid] = d; order.push(d); });
+        const nm = (p) => p.split("\\").pop().toLowerCase();
+        return order.filter((p) => ["certutil.exe", "ntdsutil.exe", "rundll32.exe"].includes(nm(p.Image))).map((p) => {
+          const chain = [nm(p.Image)]; let n = p;
+          while (starts[n.ParentProcessGuid]) { n = starts[n.ParentProcessGuid]; chain.push(nm(n.Image)); }
+          chain.push(nm(n.ParentImage));
+          return `${p.UtcTime.slice(0, 19)},${p.host},${chain.reverse().join(" > ")}`; }); } },
+
+    { id: "win04", lang: "Python", group: "Windows event logs", level: "core", title: "LSASS access, read by the bits",
+      ticket: "Which programs opened LSASS with the right to read its memory? In sysmon.jsonl, take event 10 where TargetImage ends in \\lsass.exe and GrantedAccess has the 0x10 bit (read memory) set. One line per host, program and access mask.",
+      why: "GrantedAccess is a bit mask written as hex text. Read it as a number and test the bit: a text search for \"10\" also matches 0x1000, which antivirus uses every few minutes.",
+      files: ["sysmon.jsonl"],
+      output: { spec: "One line per host, program and mask: host,program,granted_access,count. Short host name, program name in lowercase, the mask exactly as written. Sorted by host, then program.", example: "WS-EXAMPLE01,tool.exe,0x1010,2", ordered: true },
+      hints: ["int(\"0x1410\", 16) turns the hex text into a number; the 0x prefix is allowed.", "number & 0x10 is non-zero exactly when the read-memory bit is set.", "Compare TargetImage in lowercase: Windows paths are not case-sensitive, and Sysmon writes system32 in either case."],
+      starter: PY_HEAD + String.raw`import json
+import ntpath
+from collections import Counter
+
+READ_MEMORY = 0x0010
+hits = Counter()   # (host, program, mask) -> number of events
+with open("sysmon.jsonl", encoding="utf-8") as f:
+    for line in f:
+        event = json.loads(line)
+        # TODO: keep event 10 where TargetImage ends with \lsass.exe and the mask has READ_MEMORY set
+        # careful: "0x1000" contains "10" but does not have the bit
+
+# TODO: print host,program,granted_access,count sorted by host, then program
+`,
+      solution: PY_HEAD + String.raw`import json
+import ntpath
+from collections import Counter
+
+READ_MEMORY = 0x0010
+hits = Counter()   # (host, program, mask) -> number of events
+with open("sysmon.jsonl", encoding="utf-8") as f:
+    for line in f:
+        event = json.loads(line)
+        if event["EventID"] != 10:
+            continue
+        d = event["EventData"]
+        if not d["TargetImage"].lower().endswith("\\lsass.exe"):
+            continue
+        if int(d["GrantedAccess"], 16) & READ_MEMORY:
+            host = event["Computer"].split(".")[0]
+            program = ntpath.basename(d["SourceImage"]).lower()
+            hits[(host, program, d["GrantedAccess"])] += 1
+
+for (host, program, mask), n in sorted(hits.items()):
+    print(f"{host},{program},{mask},{n}")
+`,
+      review: ["Tests the bit with int(mask, 16) & 0x10 instead of searching the text.", "Matches lsass.exe at the end of the path, case-insensitively.", "Keeps the mask as written in the output, so the reader can check it against the raw event."],
+      stretch: "Add the CallTrace's modules (split on |, keep the DLL names) and flag any trace that mentions comsvcs.dll, dbghelp.dll or dbgcore.dll.",
+      after: "Two programs. WmiPrvSE on SRV-APP01 with 0x1410 is a WMI inventory query at 03:00, worth an allow-list entry once someone confirms the job. rundll32 on WS-GRACE01 with 0x1FFFFF is the comsvcs MiniDump: credential theft. Defender's 0x1000 opens are left out, even though their text contains 10.",
+      terms: ["granted-access", "lsass", "credential-dumping"],
+      expected: () => { const m = {};
+        WIN().EVENTS.filter((e) => e.id === 10 && /\\lsass\.exe$/i.test(e.data.TargetImage) && (parseInt(e.data.GrantedAccess, 16) & 0x10)).forEach((e) => {
+          const k = [e.host, e.data.SourceImage.split("\\").pop().toLowerCase(), e.data.GrantedAccess].join(","); m[k] = (m[k] || 0) + 1; });
+        return Object.keys(m).sort(cmp).map((k) => `${k},${m[k]}`); } },
   ];
 
   /* ---------------- checking pasted output ---------------- */
@@ -613,13 +838,13 @@ for ts, row_id, detail in sorted(events):
       const ev = events();
       const ex = EXERCISES.find((x) => x.id === state.writeId);
       if (!ex) {
-        const langs = [...new Set(EXERCISES.map((x) => x.lang))];
+        const langs = [...new Set(EXERCISES.map((x) => x.group || x.lang))];
         return h("div", { class: "page" },
           h("div", { class: "pagehead" }, h("div", null, h("h1", null, "Write scripts"),
             h("p", null, "Small scripts an analyst writes on shift, each one a ticket from the senior analyst. Download the input files (built from the lab's synthetic logs) and a starter script, write the missing part, run it on your own computer, and paste what it prints. The page checks your answer against the data."),
             h("p", { class: "faint" }, "This page never runs code. You run your script yourself, where you can see exactly what it does. Python 3 and Bash are already on macOS and Linux."))),
-          langs.map((lg) => h("section", { class: "section" }, h("header", null, h("h2", null, lg === "Python" ? [term("python", "Python"), " (standard library only)"] : term("bash", "Bash"))),
-            h("div", { class: "practice" }, EXERCISES.filter((x) => x.lang === lg).map((x) => h("a", { class: "panel pcard", href: "#/write/" + x.id },
+          langs.map((lg) => h("section", { class: "section" }, h("header", null, h("h2", null, lg === "Python" ? [term("python", "Python"), " (standard library only)"] : lg === "Bash" ? term("bash", "Bash") : [term("windows-event-log", lg), " (Python)"])),
+            h("div", { class: "practice" }, EXERCISES.filter((x) => (x.group || x.lang) === lg).map((x) => h("a", { class: "panel pcard", href: "#/write/" + x.id },
               h("div", { class: "pc-top" }, chip(x.level === "start here" ? "accent" : x.level === "stretch" ? "warn" : "neutral", x.level), ev["write:" + x.id] ? chip("ok", "solved") : null),
               h("b", null, x.title), h("p", null, x.ticket)))))));
       }

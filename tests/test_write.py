@@ -37,7 +37,7 @@ class WriteExerciseTests(unittest.TestCase):
 
     def test_content_and_checker(self):
         self.assertEqual(self.out.get("failures"), [], self.raw[:4000])
-        self.assertEqual(len(self.out["exercises"]), 11)
+        self.assertEqual(len(self.out["exercises"]), 15)
 
     def test_every_reference_solution_prints_the_expected_answer(self):
         for ex in self.out["exercises"]:

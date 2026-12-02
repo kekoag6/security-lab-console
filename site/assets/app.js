@@ -1203,7 +1203,7 @@
   }
 
   // ------------------------------------------------------------ routing and boot
-  const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "packets", "toolbox", "sops", "scripts", "write", "learn", "career"];
+  const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "packets", "toolbox", "sops", "scripts", "write", "winlogs", "learn", "career"];
   function parseHash() {
     const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     state.page = PAGES.includes(parts[0]) ? parts[0] : "overview";
@@ -1233,7 +1233,7 @@
       app.replaceChildren(h("div", { class: "panel placeholder" }, h("h1", null, "No snapshot"), h("p", null, "Build one with `python3 -m console.build`, or start live mode with `python3 -m console.serve`.")));
       return;
     }
-    const views = { scripts: EXT.scripts, write: EXT.write, career: EXT.career, shift: EXT.shift, sops: EXT.sops, hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, packets: EXT.packets, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: EXT.homelab || renderHomelab, learn: renderLearn, overview: renderOverview };
+    const views = { scripts: EXT.scripts, write: EXT.write, winlogs: EXT.winlogs, career: EXT.career, shift: EXT.shift, sops: EXT.sops, hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, packets: EXT.packets, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: EXT.homelab || renderHomelab, learn: renderLearn, overview: renderOverview };
     const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : state.page === "hunt" ? "hunt/" + state.huntId : state.page === "cases" ? "case/" + state.caseId : state.page === "scripts" ? "script/" + state.scriptId : state.page === "write" ? "write/" + state.writeId : state.page === "homelab" ? "lab/" + state.labStep : state.page === "packets" ? "packets/" + state.packetCap : null;
     const keepY = lastPage === state.page && invKey === lastInvKey ? window.scrollY : 0;
     app.replaceChildren(views[state.page]());

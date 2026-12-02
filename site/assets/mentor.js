@@ -195,6 +195,7 @@
         { id: "d6-w05", t: "Write it: decode every encoded command in bulk", href: "#/write/w05", check: { write: "w05" } },
         { id: "d6-read1", t: "Read: the download cradle, line by line", href: "#/scripts/cradle", check: { script: "cradle" } },
         { id: "d6-read2", t: "Read: same technique, harmless job", href: "#/scripts/baseline", check: { script: "baseline" } },
+        { id: "d6-sysmon", t: "Read: a Sysmon process start (event 1), field by field", href: "#/scripts/sysmon-1", check: { script: "sysmon-1" } },
         { id: "d6-inv", t: "Investigate S05 and make your call", href: `#/investigate/${R}/S05/1`, check: { inv: "S05" } },
         { id: "d6-q", t: "Quiz: which encoded command was benign?", quiz: "q6" },
       ] },
