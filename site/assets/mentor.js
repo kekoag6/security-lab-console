@@ -163,6 +163,7 @@
       tasks: [
         { id: "d3-h02", t: "Hunt h02: what a failed sign-in looks like", href: "#/hunt/h02", check: { hunt: "h02" } },
         { id: "d3-h03", t: "Hunt h03: who fails the most", href: "#/hunt/h03", check: { hunt: "h03" } },
+        { id: "d3-w01", t: "Write it: count failed sign-ins in Python", href: "#/write/w01", check: { write: "w01" } },
         { id: "d3-h13", t: "Hunt h13: build a timeline with bin()", href: "#/hunt/h13", check: { hunt: "h13" } },
         { id: "d3-q", t: "Quiz: reading a result code", quiz: "q3" },
       ] },
@@ -172,6 +173,7 @@
         { id: "d4-sop", t: "Run SOP-03 with the coach", sop: "SOP-03", check: { sop: "SOP-03" } },
         { id: "d4-h05", t: "Hunt h05: find the spray", href: "#/hunt/h05", check: { hunt: "h05" } },
         { id: "d4-h06", t: "Hunt h06: did it work?", href: "#/hunt/h06", check: { hunt: "h06" } },
+        { id: "d4-w02", t: "Write it: find the spray in Python, with the watchlist", href: "#/write/w02", check: { write: "w02" } },
         { id: "d4-inv", t: "Investigate P04, where the evidence conflicts", href: `#/investigate/${R}/P04/1`, check: { inv: "P04" } },
         { id: "d4-q", t: "Quiz: which source must not be blocked?", quiz: "q4" },
       ] },
@@ -190,6 +192,7 @@
         { id: "d6-sop", t: "Run SOP-05 with the coach", sop: "SOP-05", check: { sop: "SOP-05" } },
         { id: "d6-dec", t: "Decode the lab's encoded PowerShell", href: "#/toolbox", check: { event: "tool:decode" } },
         { id: "d6-h08", t: "Hunt h08: encoded PowerShell", href: "#/hunt/h08", check: { hunt: "h08" } },
+        { id: "d6-w05", t: "Write it: decode every encoded command in bulk", href: "#/write/w05", check: { write: "w05" } },
         { id: "d6-read1", t: "Read: the download cradle, line by line", href: "#/scripts/cradle", check: { script: "cradle" } },
         { id: "d6-read2", t: "Read: same technique, harmless job", href: "#/scripts/baseline", check: { script: "baseline" } },
         { id: "d6-inv", t: "Investigate S05 and make your call", href: `#/investigate/${R}/S05/1`, check: { inv: "S05" } },
@@ -203,6 +206,7 @@
         { id: "d7-read", t: "Read: network triage commands", href: "#/scripts/netcmds", check: { script: "netcmds" } },
         { id: "d7-h10", t: "Hunt h10: who talks to known-bad addresses?", href: "#/hunt/h10", check: { hunt: "h10" } },
         { id: "d7-h11", t: "Hunt h11: beaconing without an indicator", href: "#/hunt/h11", check: { hunt: "h11" } },
+        { id: "d7-b01", t: "Write it: top talkers in one shell pipeline", href: "#/write/b01", check: { write: "b01" } },
         { id: "d7-sop", t: "Run SOP-06 with the coach", sop: "SOP-06", check: { sop: "SOP-06" } },
         { id: "d7-q", t: "Quiz: the beacon nobody flagged", quiz: "q7" },
       ] },
@@ -221,6 +225,7 @@
         { id: "d9-sop", t: "Run SOP-08 with the coach", sop: "SOP-08", check: { sop: "SOP-08" } },
         { id: "d9-open", t: "Open a case from an alert", href: "#/investigate", check: { event: "case:created" } },
         { id: "d9-work", t: "Tick at least 12 checklist items across the phases", href: "#/cases", check: { caseChecks: 12 } },
+        { id: "d9-w09", t: "Write it: build the WS-DAN01 timeline in Python", href: "#/write/w09", check: { write: "w09" } },
         { id: "d9-exp", t: "Export the incident report", href: "#/cases", check: { event: "case:exported" } },
         { id: "d9-q", t: "Quiz: when do you remove persistence?", quiz: "q9" },
       ] },
@@ -272,6 +277,7 @@
       if (c.sop) return !!ev["sop:" + c.sop];
       if (c.event) return !!ev[c.event];
       if (c.script) return !!ev["script:" + c.script];
+      if (c.write) return !!ev["write:" + c.write];
       if (c.anyEvent) return c.anyEvent.some((e) => ev[e]);
       if (c.inv) return Object.keys(persistInv()).some((k) => k.endsWith("/" + c.inv));
       if (c.caseChecks) return (soc.allCases ? soc.allCases() : []).some((cs) => Object.values(cs.checks || {}).reduce((n, a) => n + a.filter(Boolean).length, 0) >= c.caseChecks);

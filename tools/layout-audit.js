@@ -9,17 +9,20 @@
      - the page being wider than the window
      - with the SOP coach open: page text under the side coach, or content that cannot scroll clear
        of the docked coach
-   Text clipped on purpose by a scrolling box (the Hunt table list, query results) is ignored. */
+   Text is measured as it shows: clipped to any scrolling box (the Hunt table list, file previews), and
+   folded <details> are opened first so their content is checked too. */
 async function slcAudit(pages) {
   const R = "run-20261202T190336279401Z-baseline";
   pages = pages || ["shift", "sops/SOP-05", "overview", "triage", `triage/${R}/E04`, `investigate/${R}/A01/4`, "cases", "hunt/h05",
     "rag", "coverage", "homelab", "network", "toolbox", "scripts", "scripts/cradle", "scripts/sigma-ex01", "scripts/kql-ex01",
-    "scripts/wazuh-setup", "learn"];
+    "scripts/wazuh-setup", "write", "write/w02", "write/w05", "write/w08", "write/w09", "write/b01", "learn"];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const cls = (e) => (e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className) || "";
   const res = {};
   for (const pg of pages) {
     location.hash = "#/" + pg; await sleep(700); window.scrollTo(0, 0);
+    document.querySelectorAll("main details").forEach((d) => { d.open = true; }); // check folded content too
+    await sleep(50);
     const W = document.documentElement.clientWidth, boxes = [], issues = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
     while ((n = walker.nextNode())) {
@@ -33,10 +36,14 @@ async function slcAudit(pages) {
     }
     boxes.filter((b) => b.el.closest("svg")).forEach((b) => { const sr = b.el.closest("svg").getBoundingClientRect();
       if (b.rc.right > sr.right + 1 || b.rc.left < sr.left - 1 || b.rc.top < sr.top - 1 || b.rc.bottom > sr.bottom + 1) issues.push(`chart label past edge: "${b.t}"`); });
-    const visible = (b) => { for (let e = b.el; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e);
-      if (cs.overflowX !== "visible" || cs.overflowY !== "visible") { const r = e.getBoundingClientRect();
-        if (b.rc.bottom <= r.top + 1 || b.rc.top >= r.bottom - 1 || b.rc.right <= r.left + 1 || b.rc.left >= r.right - 1) return false; } } return true; };
-    const vb = boxes.filter(visible);
+    // Clip each text box to every scrolling or clipping ancestor; drop it if nothing is left showing.
+    const clip = (b) => { let { left, right, top, bottom } = b.rc;
+      for (let e = b.el; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e);
+        if (cs.overflowX !== "visible" || cs.overflowY !== "visible") { const r = e.getBoundingClientRect();
+          left = Math.max(left, r.left); right = Math.min(right, r.right); top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom);
+          if (right - left <= 1 || bottom - top <= 1) return null; } }
+      return { ...b, rc: { left, right, top, bottom } }; };
+    const vb = boxes.map(clip).filter(Boolean);
     for (let i = 0; i < vb.length; i++) for (let j = i + 1; j < vb.length; j++) {
       const a = vb[i], b = vb[j]; if (a.el === b.el) continue;
       const x = Math.min(a.rc.right, b.rc.right) - Math.max(a.rc.left, b.rc.left), y = Math.min(a.rc.bottom, b.rc.bottom) - Math.max(a.rc.top, b.rc.top);
@@ -45,11 +52,7 @@ async function slcAudit(pages) {
     for (const bx of vb) {
       if (bx.el.closest("table.results,.schema")) continue;
       const box = bx.el.closest(".chip,.btn,.filter,.callbtn,.phasebtn,.invstep,.rowbtn,.mode,.stage,.tchip,.src,.cm-cell,.panel,.card,.brand,.daybtn,.coach-pill");
-      if (!box) continue;
-      let scroller = null;
-      for (let e = bx.el; e && e !== box; e = e.parentElement) if (/(auto|scroll)/.test(getComputedStyle(e).overflowY)) { scroller = e; break; }
-      if (scroller) continue; // a row half-scrolled out of a list is normal, not a leak
-      const br = box.getBoundingClientRect();
+      if (!box) continue; const br = box.getBoundingClientRect();
       if (bx.rc.right > br.right + 2 || bx.rc.left < br.left - 2 || bx.rc.bottom > br.bottom + 2 || bx.rc.top < br.top - 2) issues.push(`escapes .${cls(box).split(" ").join(".")}: "${bx.t}"`);
     }
     const coach = document.querySelector("#coach:not([hidden]):not(.min)");

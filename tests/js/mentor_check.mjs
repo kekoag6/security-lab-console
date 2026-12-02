@@ -4,11 +4,11 @@ import vm from "node:vm";
 const root = new URL("../../site/", import.meta.url);
 const ctx = { window: {}, performance, atob, TextDecoder, console };
 vm.createContext(ctx);
-for (const f of ["assets/kql.js", "assets/hunts.js", "assets/mentor.js", "assets/scripts.js", "data/tables.js", "data/snapshot.js"]) vm.runInContext(readFileSync(new URL(f, root), "utf8"), ctx);
+for (const f of ["assets/kql.js", "assets/hunts.js", "assets/mentor.js", "assets/scripts.js", "assets/write.js", "data/tables.js", "data/snapshot.js"]) vm.runInContext(readFileSync(new URL(f, root), "utf8"), ctx);
 const { KQL, HUNTS, SLC_MENTOR_DATA: M, LAB_TABLES, SNAPSHOT } = ctx.window;
 const db = KQL.load(LAB_TABLES.datasets["data"]);
 const fails = [];
-const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "toolbox", "sops", "scripts", "learn"];
+const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "toolbox", "sops", "scripts", "write", "learn"];
 const LESSONS = ctx.window.SLC_SCRIPT_LESSONS;
 const alerts = SNAPSHOT.triage.datasets.data.alerts;
 const runIds = new Set(SNAPSHOT.triage.runs.map((r) => r.run_id));
@@ -20,6 +20,7 @@ const okHref = (href, where) => {
   if (parts[0] === "hunt" && parts[1] && !HUNTS.some((h) => h.id === parts[1])) fails.push(`${where}: unknown hunt in ${href}`);
   if (parts[0] === "sops" && parts[1] && !sopIds.has(parts[1])) fails.push(`${where}: unknown SOP in ${href}`);
   if (parts[0] === "scripts" && parts[1] && !LESSONS.some((l) => l.id === parts[1])) fails.push(`${where}: unknown lesson in ${href}`);
+  if (parts[0] === "write" && parts[1] && !ctx.window.SLC_WRITE.EXERCISES.some((x) => x.id === parts[1])) fails.push(`${where}: unknown exercise in ${href}`);
 };
 let queries = 0;
 for (const s of M.SOPS) s.steps.forEach((st, i) => {
@@ -39,6 +40,7 @@ for (const d of M.DAYS) d.tasks.forEach((t) => {
   if (c.inv && !alerts[c.inv]) fails.push(`${w}: unknown alert ${c.inv}`);
   if (c.sop && !sopIds.has(c.sop)) fails.push(`${w}: unknown SOP ${c.sop}`);
   if (c.script && !LESSONS.some((l) => l.id === c.script)) fails.push(`${w}: unknown lesson ${c.script}`);
+  if (c.write && !ctx.window.SLC_WRITE.EXERCISES.some((x) => x.id === c.write)) fails.push(`${w}: unknown exercise ${c.write}`);
   if (!t.quiz && !Object.keys(c).length) fails.push(`${w}: task has no completion check`);
 });
 // data-based quiz answers must be true in the data

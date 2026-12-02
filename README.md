@@ -26,10 +26,11 @@ Design, data flow and the live server's threat model are on one page in [DESIGN.
 | **Network** | The lab's network drawn from its connection logs (threat-intel destinations, watchlisted ones, unusual processes, everyday traffic), a six-step walk through what happens when you open a website and what each step leaves in the logs, the ports worth knowing, and the network layers mapped to the security data each produces. |
 | **Toolbox** | Decoder (Base64, PowerShell -EncodedCommand, URL, hex) with the lab's encoded commands one click away; indicator extractor with defang/refang and lookups against the lab's threat intel, watchlist and logs; subnet calculator with the bits drawn; time converter; SHA-256 hasher. |
 | **Read scripts** | Eleven annotated reading lessons, the way a senior analyst would walk you through a file line by line. Attacker-style commands from the lab's synthetic logs (a PowerShell download cradle, certutil, rundll32 with comsvcs, a scheduled task, a cron job), defender scripts written for the console (a PowerShell baseline, a Python failed-logon counter, the network commands you reach for first), and three files from your own detection-homelab repository (its Sigma rule, its KQL detection and its Wazuh install script, read-only, cut to length). Each lesson: lines marked as red flag, worth knowing or good practice; click a line or use the arrow keys to read its note; what to look for; a check question; and, where the lab holds the evidence, a button that opens the matching hunt query. Nothing on this page runs; it teaches reading. |
+| **Write scripts** | Eleven tickets from the senior analyst to solve with a script: nine in Python (standard library only) and two in Bash. Count failed sign-ins, find a password spray and check it against the watchlist, find MFA fatigue with real time windows, match connections against threat intel, decode every encoded PowerShell command, list Office documents that start shells, spot beaconing by its timing, extract and defang indicators from a report, build a host timeline, and two shell one-liners. Download the input files (built in the browser from the synthetic tables) and a starter script, run it on your own computer, paste the output, and the page checks it line by line, with hints, a reference solution and what a reviewer looks for. **The page never runs code**: you run your script yourself. |
 | **Detection RAG** | Recall@k curves and MRR for five retrieval variants on three question sets, recall by question type, the refusal gate as a dot plot, and every question. Then three example queries run against detection-rag's real code, showing access control, prompt injection and RAG poisoning step by step; what is in the library; and its 39 security tests with what each proves. |
 | **Coverage** | The MITRE ATT&CK Enterprise v20.1 matrix, marking which techniques the triage alert types, the RAG corpus and the homelab exercises touch. |
 | **Homelab** | Placeholder for the rest of milestone 2: nothing in the lab has been built or run yet. |
-| **Learn** | The security operations loop, an eight-stop path through this console, and a 137-term glossary (IT foundations to AI security), all written for this project. |
+| **Learn** | The security operations loop, an eight-stop path through this console, and a 156-term glossary (IT foundations to AI security), all written for this project. |
 
 ## What is real, synthetic and simulated
 
@@ -105,7 +106,8 @@ python3 -m unittest discover -s tests -t .
 - **Teaching content** (`tests/test_content.py`): every signal, investigation step, action and alert type in the data has an explanation; the walkthrough's mandatory steps match triage-agents' `policy.py`; practice alerts exist; every tooltip key and glossary cross-link resolves.
 - **Query engine** (`tests/test_kql.py`, `tests/js/kql_check.mjs`): every Hunt exercise solution returns its expected answer from the real tables; every example query runs; ten common mistakes (unquoted string comparison, wrong case, `=` for `==`, trailing pipe, unsupported join, unknown table, unclosed string, empty `by`, aggregate outside summarize) raise an error that says how to fix it; `has`, `contains`, `contains_cs`, `bin`, `between` and default column names behave as in KQL. The bundled tables parse, pass the privacy check, and are built only from fixture files.
 - **Mentor content** (`tests/js/mentor_check.mjs`, run by `test_kql.py`): all 19 SOP queries run in the engine and return rows; every SOP and task link points at a real page, run, alert, hunt or SOP; every task has a completion check; the data-based quiz answers (MFA-fatigue signal, result codes, the VPN address, who clicked, the benign encoded command, the unflagged beacon) are true in the data. Script lessons: every note attaches to a real line of its file, every "Hunt it" query returns rows, and the facts the lessons state (which hosts reached 203.0.113.88, how many rundll32 runs, the certutil URL) hold in the data.
-- **Layout** (`tools/layout-audit.js`): a devtools script that measures every text box on every page and reports overlaps, text escaping its box, chart labels past the edge, horizontal overflow, and anything hidden under the SOP coach. Run at 375, 820, 1024, 1180 and 1440 px with the coach open and closed: clean.
+- **Write-it exercises** (`tests/js/write_check.mjs` and `tests/test_write.py`): every reference solution is run for real in Python or Bash against the same files the page offers, under a non-UTC clock, and must print exactly the answer the page checks against; every starter runs cleanly and is not already the answer; the checker accepts the answer with different case and spacing and rejects partial or reordered answers; the facts each exercise states afterwards hold in the data.
+- **Layout** (`tools/layout-audit.js`): a devtools script that measures every text box on every page and reports overlaps, text escaping its box, chart labels past the edge, horizontal overflow, and anything hidden under the SOP coach. It measures text as it shows (clipped to scrolling boxes) and opens folded sections first, so content behind a "show query" fold is checked too. Run at 375, 820, 1024, 1180 and 1440 px with the coach open and closed: clean.
 - **Live server** (`tests/test_serve.py`):
   - It binds 127.0.0.1 with no way to change that.
   - Foreign Host headers, cross-origin POSTs, non-JSON bodies and preflights are refused.
@@ -119,11 +121,12 @@ python3 -m unittest discover -s tests -t .
 | | |
 |---|---|
 | ![My shift with the SOP coach](docs/screenshots/shift-coach.jpg) | ![Hunt](docs/screenshots/hunt.png) |
-| ![Read scripts: your own Sigma rule, annotated](docs/screenshots/scripts.png) | ![Triage instruments](docs/screenshots/triage-instruments.png) |
+| ![Read scripts: your own Sigma rule, annotated](docs/screenshots/scripts.png) | ![Write scripts: spot beaconing by its rhythm](docs/screenshots/write.png) |
+| ![Triage instruments](docs/screenshots/triage-instruments.png) | ![Investigate: practice alerts](docs/screenshots/investigate.png) |
 | ![A case](docs/screenshots/case.jpg) | ![Investigate: gathering evidence](docs/screenshots/investigate-evidence.png) |
 | ![Network](docs/screenshots/network.png) | ![Toolbox](docs/screenshots/toolbox.png) |
-| ![Investigate: practice alerts](docs/screenshots/investigate.png) | ![Detection RAG](docs/screenshots/rag.png) |
-| ![ATT&CK coverage](docs/screenshots/coverage.png) | ![Learn](docs/screenshots/learn.png) |
+| ![Detection RAG](docs/screenshots/rag.png) | ![Learn](docs/screenshots/learn.png) |
+| ![ATT&CK coverage](docs/screenshots/coverage.png) | |
 | ![Triage, full page](docs/screenshots/triage.png) | ![Approval queue in live mode](docs/screenshots/triage-approval-queue-live.png) |
 | ![RAG example on a phone](docs/screenshots/rag-example-phone.jpg) | ![Alert detail on a phone](docs/screenshots/triage-phone.jpg) |
 
@@ -134,10 +137,10 @@ console/snapshot.py   read-only collectors for the three projects, ATT&CK reader
 console/rag_probe.py  runs detection-rag's example queries and security tests (static build only)
 console/build.py      static build: writes site/data/snapshot.js
 console/serve.py      live server: 127.0.0.1 only, approve/reject via triage's CLI
-site/                 index.html, assets/{app.js, soc.js, mentor.js, scripts.js, kql.js, hunts.js, charts.js, glossary.js, playbook.js, app.css, fonts/},
+site/                 index.html, assets/{app.js, soc.js, mentor.js, scripts.js, write.js, kql.js, hunts.js, charts.js, glossary.js, playbook.js, app.css, fonts/},
                       data/snapshot.js, data/tables.js (full synthetic tables, loaded only by Hunt, Network and Toolbox)
 tools/layout-audit.js devtools layout audit (overlaps, leaks, overflow, coach coverage)
-tests/                unittest suite (synthetic fake project trees); tests/js/kql_check.mjs and mentor_check.mjs (engine, SOP, quiz and lesson checks, run by test_kql.py)
+tests/                unittest suite (synthetic fake project trees); tests/js/{kql,mentor,write}_check.mjs (engine, SOP, quiz, lesson and exercise checks, run by test_kql.py and test_write.py)
 docs/screenshots/     screenshots
 ```
 

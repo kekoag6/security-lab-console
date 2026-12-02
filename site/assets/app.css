@@ -576,7 +576,8 @@ ol.planlist li { border: 1px solid var(--rule); border-radius: var(--r); padding
 .pl-top, .ev-top, .sg-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .b { font-weight: 700; }
 .tbl { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px solid var(--rule-2); border-radius: var(--r); font-size: 12px; }
-.evblock { border-top: 2px solid var(--ink); padding-top: 12px; display: grid; gap: 8px; }
+.evblock { border-top: 2px solid var(--ink); padding-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.evblock > * { min-width: 0; }
 .evblock h3 { font-size: 15px; margin: 0; }
 .evq { font: 700 15px/1.35 var(--display); }
 .kql summary { cursor: pointer; font-size: 13px; color: var(--link); }
@@ -827,6 +828,7 @@ ul.sidelist { list-style: none; margin: 0; padding: 10px 16px 14px; display: gri
 ol.sopsteps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
 ol.sopsteps > li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding: 14px 18px; }
 .ss-n { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--paper); font-weight: 700; }
+ol.sopsteps > li > * { min-width: 0; }
 ol.sopsteps h3 { margin-bottom: 4px; }
 ol.sopsteps p { font-size: 14px; margin-top: 4px; }
 
@@ -867,7 +869,7 @@ ol.sopsteps p { font-size: 14px; margin-top: 4px; }
 }
 @media (max-width: 640px) {
   .coach.min { left: auto; }
-  ol.sopsteps > li { grid-template-columns: 1fr; }
+  ol.sopsteps > li { grid-template-columns: minmax(0, 1fr); }
 }
 /* while the coach is open, give it its own column so it never covers content */
 @media (min-width: 1400px) {
@@ -969,4 +971,24 @@ pre.kqlbox { margin: 8px 0; padding: 10px 12px; background: var(--ink); color: #
 @container main (max-width: 900px) {
   .script-grid { grid-template-columns: minmax(0, 1fr); }
   .notepanel { position: static; }
+}
+
+/* ---------------- Write scripts ---------------- */
+.write-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 18px; }
+.write-grid h3.mt, .card h3.mt, .card .mt { margin-top: 16px; }
+p.ticket { border-left: 3px solid var(--mark); background: var(--mark-soft); padding: 10px 14px; border-radius: 0 var(--r) var(--r) 0; color: var(--ink); max-width: 70ch; }
+ul.filelist { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 10px; }
+ul.filelist li { min-width: 0; font-size: 13.5px; }
+ul.filelist details { margin-top: 4px; }
+ul.filelist summary { cursor: pointer; font-size: 12.5px; color: var(--ink-2); }
+pre.filepeek { margin: 6px 0 0; padding: 8px 10px; background: var(--sheet-2); border: 1px solid var(--rule); border-radius: var(--r); font: 11.5px/1.5 var(--mono); white-space: pre; overflow-x: auto; max-width: 100%; }
+ol.runsteps { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+ol.runsteps code, .write-grid p code { font: 12.5px var(--mono); background: var(--sheet-2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+textarea.paste { font: 12.5px/1.5 var(--mono); min-height: 150px; white-space: pre; overflow-x: auto; }
+p.hint { font-size: 14px; margin: 6px 0; }
+.write-grid p, .write-grid li, p.hint { overflow-wrap: anywhere; }
+.write-grid .okbox, .write-grid .warnbox { margin-top: 10px; overflow-wrap: anywhere; }
+.write-grid .warnbox code { font: 12px var(--mono); }
+@container main (max-width: 900px) {
+  .write-grid { grid-template-columns: minmax(0, 1fr); }
 }

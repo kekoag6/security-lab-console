@@ -56,11 +56,12 @@ class PlaybookCoverageTests(unittest.TestCase):
 
 class GlossaryReferenceTests(unittest.TestCase):
     def test_every_tooltip_key_used_by_the_pages_exists(self):
-        app = "\n".join((SITE / "assets" / f).read_text(encoding="utf-8") for f in ("app.js", "soc.js", "mentor.js"))
+        app = "\n".join((SITE / "assets" / f).read_text(encoding="utf-8") for f in ("app.js", "soc.js", "mentor.js", "scripts.js", "write.js"))
         gloss = (SITE / "assets" / "glossary.js").read_text(encoding="utf-8")
         keys = set(re.findall(r'^  "([a-z0-9-]+)": \{ t:', gloss, flags=re.M))
         used = set(re.findall(r'\b(?:term|info)\("([a-z0-9-]+)"', app))
         used |= set(re.findall(r'chip\("[a-z]+", [^,()]+, "([a-z0-9-]+)"\)', app))
+        used |= {k for grp in re.findall(r"terms: \[([^\]]*)\]", app) for k in re.findall(r'"([a-z0-9-]+)"', grp)}
         self.assertGreater(len(keys), 100)
         self.assertFalse(used - keys, "tooltip keys with no glossary entry")
         sees = {k for grp in re.findall(r"see: \[([^\]]*)\]", gloss) for k in re.findall(r'"([a-z0-9-]+)"', grp)}
