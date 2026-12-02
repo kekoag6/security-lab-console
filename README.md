@@ -19,6 +19,10 @@ Design, data flow and the live server's threat model are on one page in [DESIGN.
 | **Overview** | Headline numbers for each project with the caveats each project states, links to published investigations, and what is real. |
 | **Triage** | Run picker (baseline, fault-injection, held-out set, local-model runs), the six headline metrics, and instruments: a confusion matrix, a containment funnel, the verdict mix by run, alerts over time, worker health, routed accuracy by alert type and time to decision. Then every alert: the planner's steps, each worker's evidence with the cited log rows, policy findings, the judge's proposal against the final verdict, and the handoff note. Then the approval queue, ledger and dry-run log. |
 | **Investigate** | A guided, eight-step walkthrough of any alert: read it, know the pattern (what would make it malicious or benign), plan the checks, gather the evidence (each check's question, an illustrative KQL query, and the cited log rows), weigh it and make your own call, check that call against the judge, the policy layer and the ground truth, decide on containment safely, and write the handoff. You predict before looking and decide before the answer is revealed; predictions, calls and notes stay in your browser tab. Eight practice alerts are suggested, each chosen to teach something different. |
+| **Cases** | Incident response, phase by phase (NIST lifecycle: preparation, detection and analysis, containment, eradication, recovery, lessons learned). Open a case from any alert and it starts with the alert, its evidence rows on a UTC timeline and its entities as indicators. Add timeline entries by pasting a log row ID, tick each phase's checklist, write the summary and notes, and export the case as a Markdown incident report. |
+| **Hunt** | A KQL console that runs in the browser over the lab's full synthetic log tables (about 2,500 rows per data set), with a table and column browser, example queries, saved queries, a row count after every pipeline step, CSV download, and errors that explain the fix. Fourteen hunting exercises (counting, failures, MFA fatigue, password spray, threat-intel matches, encoded PowerShell, Office spawning shells, C2, beaconing without an indicator, phishing clicks, timelines, subnets) are checked against the data, with hints and solutions. |
+| **Network** | The lab's network drawn from its connection logs (threat-intel destinations, watchlisted ones, unusual processes, everyday traffic), a six-step walk through what happens when you open a website and what each step leaves in the logs, the ports worth knowing, and the network layers mapped to the security data each produces. |
+| **Toolbox** | Decoder (Base64, PowerShell -EncodedCommand, URL, hex) with the lab's encoded commands one click away; indicator extractor with defang/refang and lookups against the lab's threat intel, watchlist and logs; subnet calculator with the bits drawn; time converter; SHA-256 hasher. |
 | **Detection RAG** | Recall@k curves and MRR for five retrieval variants on three question sets, recall by question type, the refusal gate as a dot plot, and every question. Then three example queries run against detection-rag's real code, showing access control, prompt injection and RAG poisoning step by step; what is in the library; and its 39 security tests with what each proves. |
 | **Coverage** | The MITRE ATT&CK Enterprise v20.1 matrix, marking which techniques the triage alert types, the RAG corpus and the homelab exercises touch. |
 | **Homelab** | Placeholder for the rest of milestone 2: nothing in the lab has been built or run yet. |
@@ -38,6 +42,9 @@ Design, data flow and the live server's threat model are on one page in [DESIGN.
 | Approve / reject in the static demo | **Simulated** in your browser tab (sessionStorage), labelled DEMO and SIMULATED, written nowhere. |
 | Approve / reject in live mode | **Real**: the server runs `python3 -m triage approve --run … --action … --approver=<name>` and the run's approval ledger records the decision. By default this happens on copies of the run folders in `var/live-runs/`. |
 | Approver identity | **Unauthenticated.** It is a typed name. triage-agents documents the same gap; agent names such as `judge` or `system` are refused by its CLI. |
+| KQL engine | **A learning subset written for this console**, not Microsoft's engine. It follows real KQL names and semantics for what it supports (where, project, extend, summarize, order, top, take, distinct, count, subqueries with `in`, common functions) and says plainly when a real operator such as join is not supported. |
+| Cases, saved queries, exercise progress | **Stored in your browser** (localStorage) only. Export a case report or your saved queries to keep them. |
+| Running scripts | **Deliberately not offered.** The server will not run arbitrary commands or scripts: a page that can execute commands is a remote-control hole into the machine. Queries and tools run safely in the browser; real attack scripts belong in the homelab VMs. |
 | Glossary, tooltips and walkthrough | **Original text** written for this console, not copied from vendor documentation. The KQL in the walkthrough is illustrative, written against this lab's synthetic tables, and never run. |
 
 ## Run it
@@ -92,6 +99,7 @@ python3 -m unittest discover -s tests -t .
   - A failed probe is reported, not raised.
   - Against the real detection-rag, the probe and its security tests leave its code, tests, eval files and corpus unchanged, and a public caller never sees a restricted chunk.
 - **Teaching content** (`tests/test_content.py`): every signal, investigation step, action and alert type in the data has an explanation; the walkthrough's mandatory steps match triage-agents' `policy.py`; practice alerts exist; every tooltip key and glossary cross-link resolves.
+- **Query engine** (`tests/test_kql.py`, `tests/js/kql_check.mjs`): every Hunt exercise solution returns its expected answer from the real tables; every example query runs; ten common mistakes (unquoted string comparison, wrong case, `=` for `==`, trailing pipe, unsupported join, unknown table, unclosed string, empty `by`, aggregate outside summarize) raise an error that says how to fix it; `has`, `contains`, `contains_cs`, `bin`, `between` and default column names behave as in KQL. The bundled tables parse, pass the privacy check, and are built only from fixture files.
 - **Live server** (`tests/test_serve.py`):
   - It binds 127.0.0.1 with no way to change that.
   - Foreign Host headers, cross-origin POSTs, non-JSON bodies and preflights are refused.
@@ -104,6 +112,8 @@ python3 -m unittest discover -s tests -t .
 
 | | |
 |---|---|
+| ![Hunt](docs/screenshots/hunt.png) | ![A case](docs/screenshots/case.jpg) |
+| ![Network](docs/screenshots/network.png) | ![Toolbox](docs/screenshots/toolbox.png) |
 | ![Investigate: practice alerts](docs/screenshots/investigate.png) | ![Investigate: gathering evidence](docs/screenshots/investigate-evidence.png) |
 | ![Triage instruments](docs/screenshots/triage-instruments.png) | ![Detection RAG](docs/screenshots/rag.png) |
 | ![ATT&CK coverage](docs/screenshots/coverage.png) | ![Learn](docs/screenshots/learn.png) |
@@ -117,8 +127,9 @@ console/snapshot.py   read-only collectors for the three projects, ATT&CK reader
 console/rag_probe.py  runs detection-rag's example queries and security tests (static build only)
 console/build.py      static build: writes site/data/snapshot.js
 console/serve.py      live server: 127.0.0.1 only, approve/reject via triage's CLI
-site/                 index.html, assets/{app.js, charts.js, glossary.js, playbook.js, app.css, fonts/}, data/snapshot.js
-tests/                unittest suite (synthetic fake project trees)
+site/                 index.html, assets/{app.js, soc.js, kql.js, hunts.js, charts.js, glossary.js, playbook.js, app.css, fonts/},
+                      data/snapshot.js, data/tables.js (full synthetic tables, loaded only by Hunt, Network and Toolbox)
+tests/                unittest suite (synthetic fake project trees); tests/js/kql_check.mjs (engine checks, run by test_kql.py)
 docs/screenshots/     screenshots
 ```
 

@@ -34,10 +34,17 @@ The front end (`site/`) is vanilla HTML, CSS and JS with no dependencies: `chart
 - **Overview**: per-project headline numbers with each project's own caveats, links to the owner's published investigations (names and links only), and a "what is real" table.
 - **Triage**: run picker (baseline, fault, held-out data set, local-model and in-progress runs), metrics, seven instruments (confusion matrix, containment funnel, verdict mix by run, alerts over time, worker health, routed accuracy by type, time to decision), the alert list and per-alert evidence, the approval queue, ledger and dry-run log, and a table of every run.
 - **Investigate**: an eight-step walkthrough of any alert built from its run data and `playbook.js` (alert-type briefings, per-step questions and illustrative KQL, signal and action explanations, mandatory steps mirrored from triage-agents' policy). The learner predicts first and decides before the reveal; state lives in sessionStorage only.
+- **Cases**: incident-response case management in localStorage, following the NIST lifecycle, with timelines seeded from alert evidence, row-ID lookups into the lab tables, and Markdown report export.
+- **Hunt**: `kql.js`, a KQL subset interpreter over `data/tables.js`, plus `hunts.js` exercises whose expected answers are verified in tests. No query leaves the browser.
+- **Network** and **Toolbox**: a network map from the connection logs, a web-request walkthrough, ports and layers; decoder, indicator extractor, subnet calculator, time and hash tools. All client-side.
 - **Detection RAG**: recall@k curves, MRR, recall by slice, the refusal gate as a dot plot, every question; three example queries (access control, injection, poisoning) with ranked chunks, citations and quarantine; corpus composition; security tests with what each proves.
 - **Coverage**: ATT&CK v20.1 matrix (15 tactics, including Stealth and Defense Impairment) marking triage alert types (console-authored mapping), RAG corpus tags and homelab exercises.
 - **Learn**: the SOC loop, an eight-stop path through the console, the full glossary with search.
 - **Homelab**: placeholder until the lab has telemetry.
+
+## Why the console does not run scripts
+
+The request was a platform to run everything through. Queries, decoding and analysis do run here, in the browser, over lab data. Arbitrary commands and scripts do not: a web page that can execute commands on the host is a remote-code-execution path, and the live server's whole design (loopback only, one fixed subprocess) exists to avoid that. Real attack scripts belong in the isolated homelab VMs, whose telemetry the console can show once it exists.
 
 ## Teaching layer
 

@@ -56,7 +56,7 @@ class PlaybookCoverageTests(unittest.TestCase):
 
 class GlossaryReferenceTests(unittest.TestCase):
     def test_every_tooltip_key_used_by_the_pages_exists(self):
-        app = (SITE / "assets" / "app.js").read_text(encoding="utf-8")
+        app = "\n".join((SITE / "assets" / f).read_text(encoding="utf-8") for f in ("app.js", "soc.js"))
         gloss = (SITE / "assets" / "glossary.js").read_text(encoding="utf-8")
         keys = set(re.findall(r'^  "([a-z0-9-]+)": \{ t:', gloss, flags=re.M))
         used = set(re.findall(r'\b(?:term|info)\("([a-z0-9-]+)"', app))

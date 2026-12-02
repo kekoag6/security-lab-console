@@ -565,6 +565,23 @@ def attack_ids_in(snap: dict) -> set[str]:
     return ids
 
 
+# ---------------------------------------------------------------- full lab tables (Hunt, Network, Toolbox)
+
+def collect_tables(triage_root: Path) -> dict:
+    """Every synthetic fixture table of each triage-agents data set, for the in-browser query engine.
+    Only `*/fixture/*.jsonl` under the project is read; the result passes the same privacy check."""
+    root = Path(triage_root)
+    out = {}
+    for fixture in sorted([root / "data" / "fixture", *sorted((root / "data").glob("*/fixture"))]):
+        if not fixture.is_dir():
+            continue
+        name = fixture.parent.relative_to(root).as_posix()
+        out[name] = {f.stem: read_jsonl(f) for f in sorted(fixture.glob("*.jsonl"))}
+    payload = {"datasets": out, "notice": "Synthetic log tables from triage-agents. No real data."}
+    check_privacy(payload)
+    return payload
+
+
 # ---------------------------------------------------------------- whole snapshot
 
 def build_snapshot(roots: dict | None = None, runs_dir: Path | None = None, mode: str = "static",

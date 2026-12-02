@@ -149,6 +149,16 @@ SecurityAlert
     url_clicked: "The recipient clicked the link in the message.",
     related_true_positive: "An earlier alert on the same entity was confirmed malicious.",
     prior_benign_same_pattern: "The same pattern fired before on this entity and was closed as benign.",
+    impossible_travel: "Two sign-ins from places too far apart for one person to travel between in the time.",
+    travel_notice_match: "The user filed a travel notice that matches this location. Good context, but an attacker with the password could be there too.",
+    ip_authorised_pentest: "The IP belongs to an authorised penetration test, inside its agreed testing window.",
+    pentest_ip_outside_window: "The IP is a known pentest address, but the activity falls outside the agreed testing window. Treat it as unauthorised until confirmed.",
+    masquerading_binary: "A program with a trusted name is running from an unusual folder: a classic way to hide malware.",
+    persistence_created: "Something created a way to survive a reboot (a scheduled task, service or run key).",
+    lolbin_remote_payload: "A built-in Windows tool fetched something from the internet (for example certutil or bitsadmin downloading a file).",
+    cmdline_ti_indicator: "A command line contains an address or domain from the threat-intel list.",
+    conn_to_ti_domain: "The machine connected to a domain on the threat-intel list.",
+    approved_phish_simulation: "The email is part of an approved phishing-awareness simulation, so clicks are expected and harmless.",
   },
 
   actions: {

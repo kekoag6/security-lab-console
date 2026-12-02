@@ -29,6 +29,10 @@
     invRun: null,
     invAlert: null,
     invStep: 1,
+    huntId: null,
+    caseId: null,
+    casePhase: null,
+    netStep: 0,
   };
 
   // ------------------------------------------------------------ helpers
@@ -519,7 +523,8 @@
     const head = h("div", { class: "panel ahead" },
       h("div", { class: "top" }, h("h2", { class: "mono" }, a.alert_id), h("h2", null, meta.AlertName || a.alert_type),
         chip(meta.Severity === "High" ? "bad" : meta.Severity === "Medium" ? "warn" : "neutral", (meta.Severity || "").toLowerCase() || "n/a", "severity"),
-        h("a", { class: "btn small primary invlink", href: `#/investigate/${encodeURIComponent(run.run_id)}/${encodeURIComponent(a.alert_id)}/1` }, "Investigate step by step")),
+        h("a", { class: "btn small primary invlink", href: `#/investigate/${encodeURIComponent(run.run_id)}/${encodeURIComponent(a.alert_id)}/1` }, "Investigate step by step"),
+        openCaseBtn(run, a)),
       h("p", { class: "desc" }, meta.Description || ""),
       h("div", { class: "kv" }, kvp("type", a.alert_type), kvp("time", meta.TimeGenerated),
         Object.entries(meta.Entities || {}).map(([k, v]) => kvp(k, Array.isArray(v) ? v.join(", ") : v)),
@@ -1104,7 +1109,7 @@
     ];
   }
 
-  function invHandoff({ a, key }) {
+  function invHandoff({ run, a, key }) {
     const mine = invGet(key);
     const checks = ["What happened, in one sentence", "The evidence, with row IDs", "What is still unknown", "What was done, and what you recommend", "Who needs to act next"];
     const done = new Set(mine.checks || []);
@@ -1115,6 +1120,8 @@
       h("ul", { class: "checks" }, checks.map((c, i) => h("li", null, h("label", null, h("input", { type: "checkbox", checked: done.has(i), onchange: (e) => { const s2 = new Set(invGet(key).checks || []); e.target.checked ? s2.add(i) : s2.delete(i); invSet(key, { checks: [...s2] }); } }), " ", c)))),
       h("label", { class: "field" }, "Your note (stays in this browser tab)",
         h("textarea", { rows: "7", maxlength: "4000", placeholder: "What happened, the evidence, what is unknown, what should happen next.", oninput: (e) => invSet(key, { note: e.target.value }) }, mine.note || "")),
+      h("div", { class: "predict" }, h("p", null, h("b", null, "Take it further. "), "Open an incident case for this alert: it starts with the alert and its evidence on a timeline, and walks you through containment, eradication, recovery and lessons learned."),
+        h("div", null, openCaseBtn(run, a, "primary"))),
       lesson("Write for someone tired at 3 a.m. who has never seen this alert: short sentences, row IDs, and a clear next action."),
     ];
   }
@@ -1129,12 +1136,18 @@
       text: "Triage asks: is this real, is it harmless, or does someone with more context need to look? Evidence must point at specific log rows." },
     { title: "Common attack patterns in this data", terms: ["mfa-fatigue", "password-spray", "encoded-powershell", "beaconing", "phishing", "kerberoasting"], go: "#/coverage", goLabel: "See them on the ATT&CK matrix",
       text: "Each synthetic alert type is a classic pattern. Learn its tell-tale evidence and you can triage it anywhere." },
+    { title: "Query the logs yourself", terms: ["kql", "log", "password-spray", "beaconing", "ioc"], go: "#/hunt", goLabel: "Start the hunting exercises",
+      text: "Analysts spend their day asking logs questions. Fourteen exercises take you from counting rows to finding a spray, a phishing click and a beacon nobody has flagged yet." },
+    { title: "How networks talk", terms: ["ip-address", "subnet", "dns", "tcp", "tls", "five-tuple"], go: "#/network", goLabel: "Follow one click through the network",
+      text: "Every connection is a name lookup, a handshake and a conversation, and each leaves different evidence. Knowing the layer tells you which log to open." },
     { title: "Acting safely", terms: ["containment", "approval-gate", "dry-run", "least-privilege"], go: "#/triage", goLabel: "Try the approval queue",
       text: "Containment disrupts the business, so automation proposes and people decide. Every decision is recorded and bound to exactly what was approved." },
     { title: "Measuring whether it works", terms: ["confusion-matrix", "recall", "precision", "false-close", "held-out", "circular-eval"], go: "#/triage", goLabel: "Read the confusion matrix",
       text: "A single accuracy number hides the costly mistake: closing a real attack. Look at where the errors land, and test on data the system was not tuned on." },
     { title: "AI in the SOC, and how it gets attacked", terms: ["rag", "retrieval", "prompt-injection", "rag-poisoning", "quarantine", "acl-filter"], go: "#/rag", goLabel: "Walk through the three RAG examples",
       text: "Models follow instructions in whatever they read. Logs, emails and documents become attack surface, so defences sit around the model, not inside it." },
+    { title: "Running an incident", terms: ["ir-lifecycle", "incident", "containment", "persistence", "handoff-note"], go: "#/cases", goLabel: "Open a case and work it end to end",
+      text: "An incident is more than a verdict: scope it, contain it, remove every foothold, recover, and write down what would have caught it sooner. A case keeps all of that in one place and exports as a report." },
     { title: "Mapping what you can see", terms: ["mitre-attack", "tactic", "technique", "coverage", "atomic-red-team"], go: "#/coverage", goLabel: "Open the coverage matrix",
       text: "ATT&CK gives everyone the same vocabulary for attacker behaviour. Coverage is a claim until a lab exercise proves the detection fires." },
   ];
@@ -1156,7 +1169,7 @@
         h("header", null, h("h2", null, "The security operations loop")),
         h("ol", { class: "loop" }, LOOP.map(([k, label], i) => h("li", null, h("span", { class: "loop-n mono" }, String(i + 1)), h("b", null, label), term(k))))),
       h("section", { class: "section" },
-        h("header", null, h("h2", null, "A path through this console"), h("p", null, "Eight short stops. Each names the ideas to know, then sends you to the page where you can see them in real (synthetic) data.")),
+        h("header", null, h("h2", null, "A path through this console"), h("p", null, "Eleven short stops. Each names the ideas to know, then sends you to the page where you can see them in real (synthetic) data.")),
         h("ol", { class: "path" }, PATH.map((p) => h("li", { class: "panel" },
           h("h3", null, p.title), h("p", null, p.text),
           h("p", { class: "path-terms" }, p.terms.map((k) => term(k))),
@@ -1175,12 +1188,14 @@
   }
 
   // ------------------------------------------------------------ routing and boot
-  const PAGES = ["overview", "triage", "investigate", "rag", "coverage", "homelab", "learn"];
+  const PAGES = ["overview", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "network", "toolbox", "learn"];
   function parseHash() {
     const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     state.page = PAGES.includes(parts[0]) ? parts[0] : "overview";
     if (state.page === "triage") { if (parts[1]) state.runId = parts[1]; if (parts[2]) state.alertId = parts[2]; }
     state.learnKey = state.page === "learn" ? (parts[1] || null) : null;
+    if (state.page === "hunt") state.huntId = parts[1] || null;
+    if (state.page === "cases") { const nid = parts[1] || null; if (nid !== state.caseId) state.casePhase = null; state.caseId = nid; }
     if (state.page === "investigate") { state.invRun = parts[1] || null; state.invAlert = parts[2] || null; state.invStep = parseInt(parts[3] || "1", 10) || 1; }
   }
   function go(page, runId, alertId) {
@@ -1196,8 +1211,8 @@
       app.replaceChildren(h("div", { class: "panel placeholder" }, h("h1", null, "No snapshot"), h("p", null, "Build one with `python3 -m console.build`, or start live mode with `python3 -m console.serve`.")));
       return;
     }
-    const views = { investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: renderHomelab, learn: renderLearn, overview: renderOverview };
-    const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : null;
+    const views = { hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: renderHomelab, learn: renderLearn, overview: renderOverview };
+    const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : state.page === "hunt" ? "hunt/" + state.huntId : state.page === "cases" ? "case/" + state.caseId : null;
     const keepY = lastPage === state.page && invKey === lastInvKey ? window.scrollY : 0;
     app.replaceChildren(views[state.page]());
     window.scrollTo(0, keepY);
@@ -1209,6 +1224,20 @@
     lastPage = state.page;
     lastInvKey = invKey;
   }
+  let tablesPromise = null;
+  function loadTables() {
+    if (window.LAB_TABLES) return Promise.resolve(window.LAB_TABLES);
+    if (!tablesPromise) tablesPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement("script"); sc.src = "data/tables.js";
+      sc.onload = () => window.LAB_TABLES ? resolve(window.LAB_TABLES) : reject(new Error("tables.js loaded but empty"));
+      sc.onerror = () => { tablesPromise = null; reject(new Error("data/tables.js is missing: run python3 -m console.build")); };
+      document.head.append(sc);
+    });
+    return tablesPromise;
+  }
+  const EXT = window.SLC_EXT ? window.SLC_EXT({ h, term, info, chip, vchip, card, dataTable, fig, state, render, dsOf, runs, go, pct, num3, stringify, rowsWidget, decisionsOf, VERDICT, C, G, loadTables }) : {};
+  const openCaseBtn = (run, a, cls) => EXT.createCaseFromAlert ? h("button", { type: "button", class: "btn small " + (cls || ""), onclick: () => { loadTables().catch(() => {}); EXT.createCaseFromAlert(run, a); } }, "Open a case") : null;
+
   async function loadLive() {
     const res = await fetch("/api/snapshot", { cache: "no-store" });
     if (!res.ok) throw new Error("snapshot " + res.status);

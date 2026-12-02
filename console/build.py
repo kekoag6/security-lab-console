@@ -14,11 +14,12 @@ import json
 import sys
 from pathlib import Path
 
-from .snapshot import DEFAULT_ROOTS, PrivacyViolation, build_snapshot
+from .snapshot import DEFAULT_ROOTS, PrivacyViolation, build_snapshot, collect_tables
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "site" / "data" / "snapshot.js"
 PREFIX = "window.SNAPSHOT = "
+TABLES_PREFIX = "window.LAB_TABLES = "
 
 
 def render(snapshot: dict) -> str:
@@ -48,6 +49,13 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(snap), encoding="utf-8")
+    try:
+        tables = collect_tables(args.triage_root)
+    except PrivacyViolation as exc:
+        print(f"build refused (tables): {exc}", file=sys.stderr)
+        return 3
+    tables_out = args.out.parent / "tables.js"
+    tables_out.write_text(render(tables).replace(PREFIX, TABLES_PREFIX, 1), encoding="utf-8")
     t = snap["triage"]
     print(f"wrote {args.out.relative_to(REPO) if args.out.is_relative_to(REPO) else args.out}: "
           f"{len(t['runs'])} triage runs over {len(t['datasets'])} data sets, "
