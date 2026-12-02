@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -169,12 +170,48 @@ def execute_gate(entry: dict, decisions: list[dict], agents: set[str]) -> dict:
     return {"ok": True, "reason": "approved by a non-agent identity for this exact action hash"}
 
 
-def _run_kind(meta: dict) -> tuple[str, str]:
+STUB_MODEL = "stub-rules-v1"
+DEFAULT_DATASET = "data"
+
+
+def _dataset_name(root: Path, meta: dict) -> str:
+    """Which data set a run used, as a path relative to the triage-agents root ("data", "data/heldout").
+    Absolute paths in run metadata are reduced to this relative name and never copied into the snapshot."""
+    raw = (meta or {}).get("data")
+    if not raw:
+        return DEFAULT_DATASET
+    p = Path(str(raw))
+    p = p if p.is_absolute() else Path(root) / p
+    try:
+        return p.resolve().relative_to(Path(root).resolve()).as_posix()
+    except (ValueError, OSError):
+        return "unknown"
+
+
+def _run_kind(meta: dict, dataset: str = DEFAULT_DATASET, in_progress: bool = False) -> tuple[str, str]:
     faults = (meta or {}).get("faults") or {}
-    if not faults:
-        return "baseline", "Baseline"
-    label = ", ".join(f"{k} {v}" for k, v in sorted(faults.items()))
-    return "fault", f"Fault: {label}"
+    model = (meta or {}).get("model") or STUB_MODEL
+    parts = []
+    if model != STUB_MODEL:
+        parts.append("Local model " + model.split(":", 1)[1] if model.startswith("ollama:") else "Model " + model)
+    if faults:
+        parts.append("fault: " + ", ".join(f"{k} {v}" for k, v in sorted(faults.items())))
+    if dataset != DEFAULT_DATASET:
+        parts.append("held-out set" if dataset.endswith("heldout") else f"data set {dataset}")
+    if not parts:
+        parts.append("baseline")
+    label = ", ".join(parts)
+    label = label[0].upper() + label[1:]
+    if in_progress:
+        label += " (in progress)"
+    kind = "fault" if faults else ("model" if model != STUB_MODEL else ("heldout" if dataset != DEFAULT_DATASET else "baseline"))
+    return kind, label
+
+
+def _safe_meta(meta: dict, dataset: str) -> dict:
+    keep = {k: meta.get(k) for k in ("run_id", "model", "faults", "timeout_s") if k in (meta or {})}
+    keep["dataset"] = dataset
+    return keep
 
 
 def _metrics_summary(m: dict) -> dict:
@@ -184,7 +221,7 @@ def _metrics_summary(m: dict) -> dict:
     return {k: m.get(k) for k in keys if k in m}
 
 
-def collect_run(run_dir: Path, agents: set[str]) -> dict | None:
+def collect_run(run_dir: Path, agents: set[str], root: Path | None = None) -> dict | None:
     metrics = read_json(run_dir / "metrics.json")
     results = read_jsonl(run_dir / "results.jsonl")
     if metrics is None and not results:
@@ -192,8 +229,12 @@ def collect_run(run_dir: Path, agents: set[str]) -> dict | None:
     queue = read_jsonl(run_dir / "approval_queue.jsonl")
     ledger = read_jsonl(run_dir / "approval_ledger.jsonl")
     executed = read_jsonl(run_dir / "executed.jsonl")
-    meta = (metrics or {}).get("meta", {})
-    kind, label = _run_kind(meta)
+    raw_meta = (metrics or {}).get("meta", {})
+    if not raw_meta.get("model") and results:
+        raw_meta = {**raw_meta, "model": results[0].get("model")}
+    dataset = _dataset_name(root or run_dir.parent.parent, raw_meta)
+    in_progress = metrics is None
+    kind, label = _run_kind(raw_meta, dataset, in_progress)
     per_alert = {p["alert_id"]: p for p in (metrics or {}).get("per_alert", [])}
 
     actions = []
@@ -237,7 +278,9 @@ def collect_run(run_dir: Path, agents: set[str]) -> dict | None:
         "run_id": run_dir.name,
         "kind": kind,
         "label": label,
-        "meta": meta,
+        "dataset": dataset,
+        "in_progress": in_progress,
+        "meta": _safe_meta(raw_meta, dataset),
         "metrics": _metrics_summary(metrics or {}),
         "alerts": alerts,
         "actions": actions,
@@ -265,15 +308,7 @@ def _load_rows(fixture_dir: Path, wanted: set[str]) -> dict:
     return rows
 
 
-def collect_triage(root: Path, runs_dir: Path | None = None, check_dirty: bool = True) -> dict:
-    root = Path(root)
-    runs_dir = Path(runs_dir) if runs_dir else root / "runs"
-    agents = set(agent_identities(root))
-    alerts_list = read_json(root / "data" / "alerts.json", []) or []
-    labels = read_json(root / "data" / "labels.json", {}) or {}
-
-    runs = [r for r in (collect_run(d, agents) for d in list_run_dirs(runs_dir)) if r]
-
+def _wanted_rows(labels: dict, runs: list[dict]) -> set[str]:
     wanted: set[str] = set()
     for lab in labels.values():
         wanted.update(e.get("row_id") for e in lab.get("evidence", []))
@@ -284,59 +319,123 @@ def collect_triage(root: Path, runs_dir: Path | None = None, check_dirty: bool =
                 for s in w.get("signals", []):
                     wanted.update(s.get("rows", []))
             for fl in a["injection_flags"]:
-                loc = fl.get("location", "")
-                parts = loc.split(".")
+                parts = fl.get("location", "").split(".")
                 if len(parts) >= 2:
                     wanted.add(parts[1])
     wanted.discard(None)
+    return wanted
+
+
+def collect_triage(root: Path, runs_dir: Path | None = None, check_dirty: bool = True) -> dict:
+    root = Path(root)
+    runs_dir = Path(runs_dir) if runs_dir else root / "runs"
+    agents = set(agent_identities(root))
+    runs = [r for r in (collect_run(d, agents, root) for d in list_run_dirs(runs_dir)) if r]
+
+    datasets = {}
+    for name in sorted({DEFAULT_DATASET, *(r["dataset"] for r in runs)} - {"unknown"}):
+        ddir = root / name
+        alerts_list = read_json(ddir / "alerts.json", []) or []
+        labels = read_json(ddir / "labels.json", {}) or {}
+        ds_runs = [r for r in runs if r["dataset"] == name]
+        datasets[name] = {"alerts": {a["AlertId"]: a for a in alerts_list}, "labels": labels,
+                          "rows": _load_rows(ddir / "fixture", _wanted_rows(labels, ds_runs))}
 
     reports = []
     rep_dir = root / "reports"
     if rep_dir.is_dir():
         for f in sorted(rep_dir.glob("*.metrics.json")):
             m = read_json(f, {})
-            kind, label = _run_kind(m.get("meta", {}))
+            meta = m.get("meta", {})
+            kind, label = _run_kind(meta, _dataset_name(root, meta))
             reports.append({"name": f.name.replace(".metrics.json", ""), "kind": kind, "label": label,
-                            "run_id": m.get("meta", {}).get("run_id"), "metrics": _metrics_summary(m)})
+                            "run_id": meta.get("run_id"), "metrics": _metrics_summary(m)})
 
+    models = sorted({r["meta"].get("model") for r in runs if r["meta"].get("model")})
     return {
         "source": {"project": "triage-agents", **git_state(root, check_dirty)},
-        "alerts": {a["AlertId"]: a for a in alerts_list},
-        "labels": labels,
-        "rows": _load_rows(root / "data" / "fixture", wanted),
+        "datasets": datasets,
         "runs": runs,
         "reports": reports,
+        "models": models,
         "agent_identities": sorted(agents),
-        "stubbed": "The planner and judge are StubModel (rule-based Python, model id stub-rules-v1), not an LLM. "
-                   "Workers are real code over a synthetic log fixture. The executor only logs dry runs.",
+        "stubbed": "Runs marked stub-rules-v1 use StubModel (rule-based Python). Runs marked ollama:* use a local model "
+                   "through triage-agents' PromptedModel. Workers are real code over a synthetic log fixture. The "
+                   "executor only logs dry runs.",
     }
 
 
-# ---------------------------------------------------------------- detection-rag (headline only in milestone 1)
+# ---------------------------------------------------------------- detection-rag
 
-def collect_rag(root: Path, check_dirty: bool = True) -> dict:
+RAG_QUESTION_FILES = {"dev": "questions.jsonl", "heldout": "questions_heldout.jsonl", "public": "questions_public.jsonl"}
+PROBE = Path(__file__).resolve().parent / "rag_probe.py"
+
+
+def _rag_variant(data: dict, questions: dict) -> dict:
+    per_q = []
+    for q in data.get("per_question", []):
+        meta = questions.get(q.get("id"), {})
+        per_q.append({"id": q.get("id"), "question": meta.get("question", ""), "tags": q.get("tags", []),
+                      "answerable": bool(meta.get("relevant")) if meta else ("rr" in q),
+                      "confidence": q.get("confidence"), "rr": q.get("rr"),
+                      "recall@5": q.get("recall@5"), "top5": (q.get("top5") or [])[:5]})
+    return {"overall": data.get("overall", {}), "slices": data.get("slices", {}), "refusal": data.get("refusal", {}),
+            "capped_recall": data.get("capped_recall", False), "per_question": per_q}
+
+
+def run_rag_probe(root: Path, mode: str) -> dict:
+    """Run console/rag_probe.py against detection-rag (read-only, no bytecode). Static build only."""
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1",
+           "HOME": os.environ.get("HOME", "/tmp"), "LANG": "C.UTF-8"}
+    args = [sys.executable, "-B", "-s", str(PROBE)] + (["tests"] if mode == "tests" else []) + [str(root)]
+    try:
+        r = subprocess.run(args, cwd=str(root), env=env, capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    if r.returncode != 0:
+        return {"error": (r.stderr or r.stdout).strip()[-600:]}
+    try:
+        return {**json.loads(r.stdout), "ran_at": _now()}
+    except json.JSONDecodeError as exc:
+        return {"error": f"probe output was not JSON: {exc}"}
+
+
+def collect_rag(root: Path, check_dirty: bool = True, probe: dict | None = None) -> dict:
+    """Eval results are read from files. `probe` carries the example queries and security-test outcomes:
+    the static build runs the probe; the live server passes in the copy bundled by the last build."""
     root = Path(root)
     res_dir = root / "eval" / "results"
     sets: dict[str, dict] = {}
+    questions: dict[str, dict] = {}
+    for name, fname in RAG_QUESTION_FILES.items():
+        questions[name] = {q.get("id"): q for q in read_jsonl(root / "eval" / fname)}
     if res_dir.is_dir():
         for sub in sorted(p for p in res_dir.iterdir() if p.is_dir()):
             for f in sorted(sub.glob("*.json")):
                 data = read_json(f, {}) or {}
                 if isinstance(data.get("overall"), dict):
-                    sets.setdefault(sub.name, {})[f.stem] = data["overall"]
+                    sets.setdefault(sub.name, {})[f.stem] = _rag_variant(data, questions.get(sub.name, {}))
         for f in sorted(res_dir.glob("*.json")):  # milestone-1 layout: eval/results/bm25.json
             data = read_json(f, {}) or {}
             if isinstance(data.get("overall"), dict):
-                sets.setdefault("dev", {}).setdefault(f.stem, data["overall"])
+                sets.setdefault("dev", {}).setdefault(f.stem, _rag_variant(data, questions["dev"]))
     tests = 0
     tdir = root / "tests"
     if tdir.is_dir():
         for f in sorted(tdir.glob("test_*.py")):
             tests += len(re.findall(r"^\s*def test_", f.read_text(encoding="utf-8"), flags=re.M))
+    probe = probe or {}
     return {"source": {"project": "detection-rag", **git_state(root, check_dirty)} if root.is_dir() else {"project": "detection-rag"},
             "eval_sets": sets, "tests_defined": tests,
-            "stubbed": "Generation is a deterministic extractive stub; no language model is called. The corpus is "
-                       "synthetic, written in the format of public detection sources."}
+            "set_notes": {"dev": "Tuned on. Same author wrote the questions and the documents, so it flatters.",
+                          "heldout": "Written separately and never tuned on. The honest synthetic number.",
+                          "public": "Real public corpus (SigmaHQ, Azure-Sentinel, ATT&CK). Recall capped at "
+                                    "min(k, number relevant) because many questions have dozens of matching rules."},
+            "examples": probe.get("examples"), "corpus": probe.get("corpus"), "probe_ran_at": probe.get("ran_at"),
+            "probe_error": probe.get("error"),
+            "security_tests": probe.get("security_tests"),
+            "stubbed": "Generation is a deterministic extractive stub; no language model is called. Example queries run "
+                       "against the committed synthetic corpus."}
 
 
 # ---------------------------------------------------------------- detection-homelab (headline only in milestone 1)
@@ -378,22 +477,125 @@ def collect_homelab(root: Path, check_dirty: bool = True) -> dict:
             "stubbed": "Planned and scripted only. Nothing has been installed or run, so no exercise has telemetry yet."}
 
 
+# ---------------------------------------------------------------- MITRE ATT&CK (static build only)
+
+# Console-authored mapping of the synthetic triage alert types to ATT&CK techniques. An analyst's
+# judgement, not data from triage-agents; the Coverage view labels it as such.
+TRIAGE_ATTACK = {
+    "anomalous_signin": ["T1078.004", "T1621"],
+    "password_spray": ["T1110.003"],
+    "suspicious_process": ["T1059.001", "T1027"],
+    "c2_beacon": ["T1071.001"],
+    "phishing_delivered": ["T1566.002"],
+}
+ATTACK_FILE = "enterprise-attack-20.1.json"
+ATTACK_ATTRIBUTION = ("MITRE ATT&CK\u00ae Enterprise v20.1. \u00a9 The MITRE Corporation. Reproduced and distributed "
+                      "with the permission of The MITRE Corporation under the ATT&CK terms of use.")
+TECH_RE = re.compile(r"\bT\d{4}(?:\.\d{3})?\b")
+
+
+def collect_attack(rag_root: Path, wanted: set[str]) -> dict:
+    """Tactic order and the names and tactics of the techniques this console references, read from the
+    ATT&CK STIX bundle detection-rag downloaded, after checking it against detection-rag's SHA-256 manifest."""
+    import hashlib
+    path = Path(rag_root) / "data" / "raw" / ATTACK_FILE
+    manifest = read_json(Path(rag_root) / "corpus_manifest.json", {}) or {}
+    expected = None
+    for v in manifest.values() if isinstance(manifest, dict) else []:
+        if isinstance(v, dict) and isinstance(v.get(ATTACK_FILE), str):
+            expected = v[ATTACK_FILE]
+    def _find(o):
+        nonlocal expected
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k == ATTACK_FILE and isinstance(v, str) and len(v) == 64:
+                    expected = v
+                else:
+                    _find(v)
+        elif isinstance(o, list):
+            for v in o:
+                _find(v)
+    if expected is None:
+        _find(manifest)
+    if not path.is_file():
+        return {"error": "ATT&CK bundle not present (detection-rag has not fetched its public corpus)"}
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    if not expected or h.hexdigest() != expected:
+        return {"error": "ATT&CK bundle hash does not match detection-rag's manifest; not used"}
+    objs = json.loads(path.read_text(encoding="utf-8"))["objects"]
+    live = [o for o in objs if not o.get("revoked") and not o.get("x_mitre_deprecated")]
+    ext = lambda o: next((r["external_id"] for r in o.get("external_references", []) if r.get("source_name") == "mitre-attack"), None)
+    tactics_by_ref = {o["id"]: o for o in live if o.get("type") == "x-mitre-tactic"}
+    matrix = next((o for o in live if o.get("type") == "x-mitre-matrix"), None)
+    order = [tactics_by_ref[r] for r in (matrix or {}).get("tactic_refs", []) if r in tactics_by_ref]
+    totals: dict[str, int] = {}
+    techniques = {}
+    for o in live:
+        if o.get("type") != "attack-pattern":
+            continue
+        phases = [k["phase_name"] for k in o.get("kill_chain_phases", []) if k.get("kill_chain_name") == "mitre-attack"]
+        if not o.get("x_mitre_is_subtechnique"):
+            for ph in phases:
+                totals[ph] = totals.get(ph, 0) + 1
+        tid = ext(o)
+        if tid in wanted:
+            techniques[tid] = {"name": o.get("name"), "tactics": phases}
+    for tid in list(wanted):  # a sub-technique's parent name helps the reader
+        parent = tid.split(".")[0]
+        if "." in tid and parent not in techniques:
+            for o in live:
+                if o.get("type") == "attack-pattern" and ext(o) == parent:
+                    techniques.setdefault(parent, {"name": o.get("name"), "tactics": [], "parent_only": True})
+                    break
+    return {"version": "Enterprise ATT&CK v20.1", "attribution": ATTACK_ATTRIBUTION,
+            "tactics": [{"id": ext(t), "name": t["name"], "short": t["x_mitre_shortname"],
+                         "techniques_total": totals.get(t["x_mitre_shortname"], 0)} for t in order],
+            "techniques": techniques, "triage_mapping": TRIAGE_ATTACK}
+
+
+def attack_ids_in(snap: dict) -> set[str]:
+    ids = {t for ts in TRIAGE_ATTACK.values() for t in ts}
+    for d in (snap.get("rag", {}).get("corpus") or []):
+        ids.update(t for t in d.get("attack", []) if TECH_RE.fullmatch(t))
+    for e in snap.get("homelab", {}).get("exercises", []):
+        ids.update(TECH_RE.findall(e.get("attack") or ""))
+    return ids
+
+
 # ---------------------------------------------------------------- whole snapshot
 
-def build_snapshot(roots: dict | None = None, runs_dir: Path | None = None, mode: str = "static") -> dict:
+def build_snapshot(roots: dict | None = None, runs_dir: Path | None = None, mode: str = "static",
+                   rag_probe: dict | None = None, run_probe: bool | None = None) -> dict:
+    """mode="static" may start read-only helper processes (git status, the RAG probe).
+    mode="live" starts none; pass rag_probe (the bundled copy) to keep the RAG examples."""
     roots = {**DEFAULT_ROOTS, **(roots or {})}
     check_dirty = mode != "live"  # the live server starts no process except the approve CLI
+    if run_probe is None:
+        run_probe = mode != "live"
+    if run_probe and Path(roots["rag"]).is_dir():
+        examples = run_rag_probe(Path(roots["rag"]), "examples")
+        tests = run_rag_probe(Path(roots["rag"]), "tests")
+        rag_probe = {**{k: v for k, v in examples.items() if k != "error"},
+                     "security_tests": tests if "error" not in tests else {"error": tests["error"]},
+                     "error": examples.get("error")}
     snap = {
-        "schema": 1,
+        "schema": 2,
         "generated_at": _now(),
         "mode": mode,
         "data_notice": "All data is synthetic or self-authored. No real tenant, customer or workplace data.",
         "links": {"github": GITHUB_PROFILE,
                   "investigations": [{"name": n, "url": f"{GITHUB_PROFILE}/{n}"} for n in PUBLISHED_INVESTIGATIONS]},
         "triage": collect_triage(roots["triage"], runs_dir, check_dirty),
-        "rag": collect_rag(roots["rag"], check_dirty),
+        "rag": collect_rag(roots["rag"], check_dirty, rag_probe),
         "homelab": collect_homelab(roots["homelab"], check_dirty),
     }
+    if run_probe and Path(roots["rag"]).is_dir():
+        snap["attack"] = collect_attack(Path(roots["rag"]), attack_ids_in(snap))
+    else:
+        snap["attack"] = (rag_probe or {}).get("attack")
     check_privacy(snap)
     return snap
 

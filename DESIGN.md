@@ -1,4 +1,4 @@
-# Design: security lab console (milestone 1)
+# Design: security lab console (milestones 1 and 2)
 
 **Goal.** One page set that shows what is happening across three security projects: as the owner's working dashboard, and as something a reviewer can open from a link with nothing to install. It reads the projects' own output files and never changes them, except for one deliberate write: an approve or reject decision, made through triage-agents' own CLI.
 
@@ -6,28 +6,41 @@
 
 ```
 triage-agents/   runs/*/{results,approval_queue,approval_ledger,executed}.jsonl, metrics.json
-                 data/{alerts,labels}.json, data/fixture/*.jsonl, reports/*.metrics.json
-detection-rag/   eval/results/<set>/<variant>.json, tests/test_*.py (counted)
+                 data/ and data/heldout/: alerts.json, labels.json, fixture/*.jsonl; reports/*.metrics.json
+detection-rag/   eval/results/<set>/<variant>.json, eval/questions*.jsonl, tests/test_*.py (counted)
+                 data/raw/enterprise-attack-20.1.json (hash-checked against corpus_manifest.json)
 detection-homelab/ exercises/*/README.md, evidence/
-        │  read only (console/snapshot.py: named files, never a .env, never imports their code)
+        │  read only (console/snapshot.py: named files, never a .env, absolute paths never copied)
         ▼
   build_snapshot()  ──► privacy denylist (fails the build on a match)
-        │                                   │
-        ▼                                   ▼
-  STATIC: console/build.py             LIVE: console/serve.py on 127.0.0.1
-  site/data/snapshot.js                GET  /api/snapshot  (rebuilt per request)
-  (opens from file:// or any host)     POST /api/decision ─► python3 -m triage approve --run … --action …
-  approve/reject simulated in             --approver=<name> [--reject] [--note=…]   (no shell, cwd=triage-agents)
-  sessionStorage, labelled DEMO        on copies in var/live-runs/ by default
+        │
+        ├─ STATIC: console/build.py ─► site/data/snapshot.js (opens from file:// or any host)
+        │     also runs, read-only, in subprocesses with bytecode off:
+        │       console/rag_probe.py <rag>        three example queries through detection-rag's own pipeline
+        │       console/rag_probe.py tests <rag>  its security and access-control tests, outcome + docstring
+        │       git status (dirty flag)
+        │     approve/reject simulated in sessionStorage, labelled DEMO
+        │
+        └─ LIVE: console/serve.py on 127.0.0.1
+              GET  /api/snapshot  rebuilt per request; reuses the bundled probe and ATT&CK data; starts no process
+              POST /api/decision ─► python3 -m triage approve --run … --action … --approver=<name> [--reject]
+              on copies in var/live-runs/ by default
 ```
 
-The front end (`site/`) is vanilla HTML, CSS and JS with no dependencies. It renders every value with `textContent`: the synthetic logs deliberately contain prompt-injection strings, and they must stay inert.
+The front end (`site/`) is vanilla HTML, CSS and JS with no dependencies: `charts.js` (SVG bars, stacked bars, lines, dot strips, funnel, timeline), `glossary.js` (137 original definitions) and `app.js` (pages). It renders every value with `textContent`: the synthetic logs and planted RAG documents deliberately contain prompt-injection strings, and they must stay inert.
 
 ## Pages
 
-- **Overview**: per-project headline numbers with the caveats each project states about them, links to the owner's published investigations on GitHub (names and links only), and a "what is real" table.
-- **Triage**: run picker (baseline and fault-injection runs), per-run metrics, the alert list (label against final verdict, with filters), and for each alert the planner's steps, each worker's evidence with the cited fixture rows, failures and timeouts, policy findings (overrides, contradictions, injection flags), the judge's proposal against the final verdict, and the handoff note. Then the approval queue, the ledger and the dry-run log. A table compares every run, including the committed reports.
-- **Detection RAG** and **Homelab**: placeholders in milestone 1, listing what milestone 2 adds.
+- **Overview**: per-project headline numbers with each project's own caveats, links to the owner's published investigations (names and links only), and a "what is real" table.
+- **Triage**: run picker (baseline, fault, held-out data set, local-model and in-progress runs), metrics, seven instruments (confusion matrix, containment funnel, verdict mix by run, alerts over time, worker health, routed accuracy by type, time to decision), the alert list and per-alert evidence, the approval queue, ledger and dry-run log, and a table of every run.
+- **Detection RAG**: recall@k curves, MRR, recall by slice, the refusal gate as a dot plot, every question; three example queries (access control, injection, poisoning) with ranked chunks, citations and quarantine; corpus composition; security tests with what each proves.
+- **Coverage**: ATT&CK v20.1 matrix (15 tactics, including Stealth and Defense Impairment) marking triage alert types (console-authored mapping), RAG corpus tags and homelab exercises.
+- **Learn**: the SOC loop, an eight-stop path through the console, the full glossary with search.
+- **Homelab**: placeholder until the lab has telemetry.
+
+## Teaching layer
+
+Every metric label, verdict stamp and key term is a glossary term: hover, focus or tap shows a short definition, a longer explanation, what it means on this console, and a link to its Learn entry. Every chart has a "How to read this" note and, where useful, its raw numbers as a table. The glossary is original text written for this project; ATT&CK names come from MITRE's published bundle with attribution.
 
 ## Execute gate
 
@@ -44,14 +57,16 @@ The console never calls `execute`. For each action it shows what the executor *w
 | Argument or path injection | run name regex and must be a direct child of the runs folder; action `ACT-<12 hex>`; approver and note length and printable checks; values passed as `--flag=value` | `test_input_validation` |
 | Bypassing the CLI's refusals | the server does not pre-judge identities; the CLI's exit code and stderr are returned verbatim | `test_real_cli_refusal_is_passed_through` |
 | Writing into the source project | default runs folder is a copy (`var/live-runs`, gitignored); copies are never overwritten; `PYTHONDONTWRITEBYTECODE=1` | `test_real_cli_records_decision_in_the_copy_only`, `test_copies_are_not_overwritten_and_source_untouched` |
-| Other processes from the server | the live snapshot reads git HEAD from files; `git status` runs only in the static build | `test_snapshot_endpoint_starts_no_process` |
+| Other processes from the server | the live snapshot reads git HEAD from files; `git status`, the RAG probe and the ATT&CK read run only in the static build | `test_snapshot_endpoint_starts_no_process`, `test_live_mode_starts_no_process_even_when_projects_exist` |
+| Leaking local paths or private strings | run metadata is whitelisted; data-set paths reduced to project-relative names; denylist on the whole snapshot | `test_each_run_uses_its_own_dataset_and_absolute_paths_are_dropped`, `test_privacy_denylist_refuses_build` |
+| Writing into detection-rag | probe runs with `-B -s`, a minimal environment and read-only calls | `test_probe_and_security_tests_leave_detection_rag_unchanged` |
 
 **Known gap:** the approver is a typed name with no authentication, the same gap triage-agents documents. Anyone who can reach 127.0.0.1 on this machine can record a decision under any non-agent name. That is acceptable for a single-user laptop; it would not be for a shared host.
 
 ## Visual language
 
-A beige "case file": paper background, ink type, panels as loose sheets, verdicts as outlined rubber stamps, and a single highlighter-yellow accent that marks only "you are here" and selection. Red, green, amber and blue are reserved for verdict state. Structure follows the Swiss/minimal style returned by the ui-ux-pro-max design-system search, with its Outfit + Work Sans pairing plus IBM Plex Mono for identifiers. All three are OFL fonts vendored from that plugin with their licences. Motion is limited to the highlighter sweeping in when a page or alert becomes current, and it is off under `prefers-reduced-motion`.
+A beige "case file": paper background, ink type, panels as loose sheets, verdicts as outlined rubber stamps, and a single highlighter-yellow accent that marks only "you are here" and selection. Red, green, amber and blue are reserved for verdict state; retrieval variants use an ink-and-blue scale with dashed lines for the rerankers. Structure follows the Swiss/minimal style returned by the ui-ux-pro-max design-system search, with its Outfit + Work Sans pairing plus IBM Plex Mono for identifiers (OFL fonts vendored with their licences). Motion is limited to the highlighter sweeping in when a page or alert becomes current, and it is off under `prefers-reduced-motion`.
 
-## Out of scope in milestone 1
+## Out of scope so far
 
-Detection RAG and Homelab detail pages; authentication; any push, hosting or publishing (the owner decides when anything goes public).
+The Homelab detail page (waits for the lab to produce telemetry); authentication; any push, hosting or publishing (the owner decides when anything goes public).

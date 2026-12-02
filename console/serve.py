@@ -110,6 +110,34 @@ def validate_decision(body: dict, cfg: Config) -> tuple[Path, str, str, bool, st
     return run_path, action, approver, decision == "reject", note.strip()
 
 
+# ---------------------------------------------------------------- bundled RAG probe
+
+_probe_cache: dict = {"mtime": None, "data": None}
+
+
+def bundled_rag_probe() -> dict | None:
+    """The RAG example queries and security-test outcomes from the last static build.
+
+    The live server never runs the probe itself (it starts no process except the
+    approve CLI), so it reuses what `python3 -m console.build` bundled."""
+    path = SITE / "data" / "snapshot.js"
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return None
+    if _probe_cache["mtime"] != mtime:
+        from .build import parse
+        try:
+            rag = parse(path.read_text(encoding="utf-8")).get("rag", {})
+        except (ValueError, AssertionError):
+            rag = {}
+        _probe_cache.update(mtime=mtime, data={"examples": rag.get("examples"), "corpus": rag.get("corpus"),
+                                                "security_tests": rag.get("security_tests"),
+                                                "ran_at": rag.get("probe_ran_at"), "error": rag.get("probe_error"),
+                                                "attack": parse(path.read_text(encoding="utf-8")).get("attack")})
+    return _probe_cache["data"]
+
+
 # ---------------------------------------------------------------- copies
 
 def sync_copies(source_runs: Path, copy_dir: Path) -> list[str]:
@@ -154,6 +182,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                          "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
@@ -177,7 +207,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/snapshot":
             try:
                 snap = build_snapshot({"triage": self.cfg.triage_root, "rag": self.cfg.rag_root,
-                                       "homelab": self.cfg.homelab_root}, runs_dir=self.cfg.runs_dir, mode="live")
+                                       "homelab": self.cfg.homelab_root}, runs_dir=self.cfg.runs_dir, mode="live",
+                                      rag_probe=bundled_rag_probe())
             except PrivacyViolation as exc:
                 return self._json(500, {"error": str(exc)})
             snap["live"] = {"real_runs": self.cfg.real_runs}

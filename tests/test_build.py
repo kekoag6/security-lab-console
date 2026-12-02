@@ -29,11 +29,13 @@ class SnapshotBuildTests(unittest.TestCase):
         s = self.snap()
         t = s["triage"]
         self.assertEqual(len(t["runs"]), 1)
-        self.assertEqual(list(t["alerts"]), ["A01"])
-        self.assertEqual(t["labels"]["A01"]["label"], "true_positive")
+        d = t["datasets"]["data"]
+        self.assertEqual(t["runs"][0]["dataset"], "data")
+        self.assertEqual(list(d["alerts"]), ["A01"])
+        self.assertEqual(d["labels"]["A01"]["label"], "true_positive")
         # SI-1 is labelled evidence, SI-2 is cited by a worker, SI-999 is cited by nothing
-        self.assertEqual(sorted(t["rows"]), ["SI-1", "SI-2"])
-        self.assertEqual(t["rows"]["SI-2"]["table"], "SigninLogs")
+        self.assertEqual(sorted(d["rows"]), ["SI-1", "SI-2"])
+        self.assertEqual(d["rows"]["SI-2"]["table"], "SigninLogs")
         self.assertEqual(s["mode"], "static")
 
     def test_execute_gate_mirrors_dry_run_executor(self):
@@ -77,15 +79,105 @@ class SnapshotBuildTests(unittest.TestCase):
 
     def test_render_cannot_break_out_of_script_tag_and_round_trips(self):
         s = self.snap()
-        s["triage"]["alerts"]["A01"]["Description"] = "</script><script>alert(1)</script>"
+        s["triage"]["datasets"]["data"]["alerts"]["A01"]["Description"] = "</script><script>alert(1)</script>"
         js = build.render(s)
         self.assertNotIn("</script>", js)
-        self.assertEqual(build.parse(js)["triage"]["alerts"]["A01"]["Description"], "</script><script>alert(1)</script>")
+        self.assertEqual(build.parse(js)["triage"]["datasets"]["data"]["alerts"]["A01"]["Description"],
+                         "</script><script>alert(1)</script>")
 
     def test_missing_projects_degrade_to_empty_sections(self):
         s = self.snap()
         self.assertEqual(s["rag"]["eval_sets"], {})
         self.assertEqual(s["homelab"]["exercises"], [])
+
+
+class DatasetAndMetaTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.fake = make_triage_root(self.base)
+        root = self.fake["root"]
+        # a second data set and a run that points at it with an ABSOLUTE path (as a real run did)
+        (root / "data" / "heldout" / "fixture").mkdir(parents=True)
+        (root / "data" / "heldout" / "alerts.json").write_text(json.dumps([{"AlertId": "H01", "AlertType": "c2_beacon"}]))
+        (root / "data" / "heldout" / "labels.json").write_text(json.dumps({"H01": {"label": "benign", "evidence": []}}))
+        run2 = root / "runs" / "run-20261202T000001000000Z-heldout"
+        run2.mkdir()
+        (run2 / "results.jsonl").write_text(json.dumps({"alert_id": "H01", "workers": [], "cited_rows": [],
+                                                        "model": "ollama:some-model:7b"}) + "\n")
+        (run2 / "metrics.json").write_text(json.dumps({"meta": {"run_id": run2.name, "model": "ollama:some-model:7b",
+                                                                "faults": {}, "data": str(root / "data" / "heldout")}}))
+        self.roots = {"triage": root, "rag": self.base / "none", "homelab": self.base / "none"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_each_run_uses_its_own_dataset_and_absolute_paths_are_dropped(self):
+        s = snapshot.build_snapshot(self.roots)
+        t = s["triage"]
+        self.assertEqual(sorted(t["datasets"]), ["data", "data/heldout"])
+        run = next(r for r in t["runs"] if r["run_id"].endswith("heldout"))
+        self.assertEqual(run["dataset"], "data/heldout")
+        self.assertEqual(run["kind"], "model")
+        self.assertIn("Local model some-model:7b", run["label"])
+        self.assertNotIn(str(self.base), json.dumps(s))
+        self.assertEqual(set(run["meta"]), {"run_id", "model", "faults", "dataset"})
+
+    def test_run_without_metrics_is_marked_in_progress(self):
+        run3 = self.fake["root"] / "runs" / "run-20261202T000002000000Z-partial"
+        run3.mkdir()
+        (run3 / "results.jsonl").write_text(json.dumps({"alert_id": "A01", "workers": [], "cited_rows": [], "model": "stub-rules-v1"}) + "\n")
+        run = next(r for r in snapshot.build_snapshot(self.roots)["triage"]["runs"] if r["run_id"].endswith("partial"))
+        self.assertTrue(run["in_progress"])
+        self.assertIn("(in progress)", run["label"])
+
+    def test_dataset_path_outside_the_project_is_not_followed(self):
+        self.assertEqual(snapshot._dataset_name(self.fake["root"], {"data": "/etc"}), "unknown")
+        self.assertEqual(snapshot._dataset_name(self.fake["root"], {"data": "../../etc"}), "unknown")
+
+
+class AttackCollectorTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.rag = Path(self.tmp.name) / "detection-rag"
+        (self.rag / "data" / "raw").mkdir(parents=True)
+        bundle = {"objects": [
+            {"type": "x-mitre-matrix", "id": "m1", "tactic_refs": ["ta1", "ta2"]},
+            {"type": "x-mitre-tactic", "id": "ta1", "name": "Credential Access", "x_mitre_shortname": "credential-access",
+             "external_references": [{"source_name": "mitre-attack", "external_id": "TA0006"}]},
+            {"type": "x-mitre-tactic", "id": "ta2", "name": "Stealth", "x_mitre_shortname": "stealth",
+             "external_references": [{"source_name": "mitre-attack", "external_id": "TA0005"}]},
+            {"type": "attack-pattern", "name": "Brute Force", "external_references": [{"source_name": "mitre-attack", "external_id": "T1110"}],
+             "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "credential-access"}]},
+            {"type": "attack-pattern", "name": "Password Spraying", "x_mitre_is_subtechnique": True,
+             "external_references": [{"source_name": "mitre-attack", "external_id": "T1110.003"}],
+             "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "credential-access"}]},
+            {"type": "attack-pattern", "name": "Old thing", "revoked": True,
+             "external_references": [{"source_name": "mitre-attack", "external_id": "T9999"}], "kill_chain_phases": []}]}
+        raw = json.dumps(bundle).encode()
+        (self.rag / "data" / "raw" / snapshot.ATTACK_FILE).write_bytes(raw)
+        import hashlib
+        self.good = hashlib.sha256(raw).hexdigest()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _manifest(self, digest):
+        (self.rag / "corpus_manifest.json").write_text(json.dumps({"sha256": {snapshot.ATTACK_FILE: digest}}))
+
+    def test_reads_tactics_in_matrix_order_and_wanted_techniques(self):
+        self._manifest(self.good)
+        a = snapshot.collect_attack(self.rag, {"T1110.003"})
+        self.assertNotIn("error", a)
+        self.assertEqual([t["id"] for t in a["tactics"]], ["TA0006", "TA0005"])
+        self.assertEqual(a["tactics"][0]["techniques_total"], 1)  # sub-techniques and revoked entries not counted
+        self.assertEqual(a["techniques"]["T1110.003"], {"name": "Password Spraying", "tactics": ["credential-access"]})
+        self.assertIn("T1110", a["techniques"])  # parent added for context
+        self.assertIn("MITRE", a["attribution"])
+
+    def test_refuses_a_bundle_whose_hash_does_not_match_the_manifest(self):
+        self._manifest("0" * 64)
+        self.assertIn("error", snapshot.collect_attack(self.rag, {"T1110.003"}))
 
 
 class CommittedSnapshotTests(unittest.TestCase):
@@ -100,18 +192,21 @@ class CommittedSnapshotTests(unittest.TestCase):
         self.assertNotIn("</script", js.lower())
         for run in s["triage"]["runs"]:
             for a in run["alerts"]:
-                self.assertIn(a["alert_id"], s["triage"]["labels"])
+                self.assertIn(a["alert_id"], s["triage"]["datasets"][run["dataset"]]["labels"])
 
 
 @unittest.skipUnless(snapshot.DEFAULT_ROOTS["triage"].is_dir(), "triage-agents not present on this machine")
 class RealProjectTests(unittest.TestCase):
     def test_real_projects_build_cleanly(self):
         s = snapshot.build_snapshot()
-        self.assertEqual(len(s["triage"]["alerts"]), 31)
-        for run in s["triage"]["runs"]:
-            self.assertEqual(len(run["alerts"]), 31)
+        t = s["triage"]
+        self.assertEqual(len(t["datasets"]["data"]["alerts"]), 31)
+        for run in t["runs"]:
+            ds = t["datasets"][run["dataset"]]
+            self.assertLessEqual(len(run["alerts"]), len(ds["alerts"]))
             cited = {r for a in run["alerts"] for r in a["cited_rows"]}
-            self.assertFalse(cited - set(s["triage"]["rows"]), "every cited row is in the snapshot")
+            self.assertFalse(cited - set(ds["rows"]), "every cited row is in the snapshot")
+            self.assertNotIn("data", run["meta"], "raw data paths are never copied")
 
 
 if __name__ == "__main__":

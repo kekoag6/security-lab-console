@@ -115,6 +115,12 @@ class ServerSafetyTests(_ServerCase):
         run.assert_not_called()
         popen.assert_not_called()
 
+    def test_live_snapshot_reuses_the_bundled_rag_probe(self):
+        bundled = serve.bundled_rag_probe()
+        self.assertIsNotNone(bundled)
+        self.assertIn("examples", bundled)
+        self.assertIn("attack", bundled)
+
     def test_foreign_host_header_refused(self):
         for host in ("evil.example", f"evil.example:{self.port}", "127.0.0.1:1"):
             st, _ = self.req("GET", "/api/live", host=host)

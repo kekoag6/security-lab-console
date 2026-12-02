@@ -50,7 +50,9 @@ def main(argv: list[str] | None = None) -> int:
     args.out.write_text(render(snap), encoding="utf-8")
     t = snap["triage"]
     print(f"wrote {args.out.relative_to(REPO) if args.out.is_relative_to(REPO) else args.out}: "
-          f"{len(t['runs'])} triage runs, {len(t['alerts'])} alerts, {len(t['rows'])} cited rows, "
+          f"{len(t['runs'])} triage runs over {len(t['datasets'])} data sets, "
+          f"{sum(len(d['alerts']) for d in t['datasets'].values())} alerts, "
+          f"{sum(len(d['rows']) for d in t['datasets'].values())} cited rows, "
           f"{sum(len(r['actions']) for r in t['runs'])} proposed actions, "
           f"{len(snap['rag']['eval_sets'])} RAG eval sets, {len(snap['homelab']['exercises'])} lab exercises")
     return 0
