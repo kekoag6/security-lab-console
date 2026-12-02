@@ -27,12 +27,13 @@ detection-homelab/ exercises/*/README.md, evidence/
               on copies in var/live-runs/ by default
 ```
 
-The front end (`site/`) is vanilla HTML, CSS and JS with no dependencies: `charts.js` (SVG bars, stacked bars, lines, dot strips, funnel, timeline), `glossary.js` (137 original definitions) and `app.js` (pages). It renders every value with `textContent`: the synthetic logs and planted RAG documents deliberately contain prompt-injection strings, and they must stay inert.
+The front end (`site/`) is vanilla HTML, CSS and JS with no dependencies: `charts.js` (SVG bars, stacked bars, lines, dot strips, funnel, timeline), `glossary.js` (137 original definitions), `playbook.js` (walkthrough content) and `app.js` (pages). It renders every value with `textContent`: the synthetic logs and planted RAG documents deliberately contain prompt-injection strings, and they must stay inert.
 
 ## Pages
 
 - **Overview**: per-project headline numbers with each project's own caveats, links to the owner's published investigations (names and links only), and a "what is real" table.
 - **Triage**: run picker (baseline, fault, held-out data set, local-model and in-progress runs), metrics, seven instruments (confusion matrix, containment funnel, verdict mix by run, alerts over time, worker health, routed accuracy by type, time to decision), the alert list and per-alert evidence, the approval queue, ledger and dry-run log, and a table of every run.
+- **Investigate**: an eight-step walkthrough of any alert built from its run data and `playbook.js` (alert-type briefings, per-step questions and illustrative KQL, signal and action explanations, mandatory steps mirrored from triage-agents' policy). The learner predicts first and decides before the reveal; state lives in sessionStorage only.
 - **Detection RAG**: recall@k curves, MRR, recall by slice, the refusal gate as a dot plot, every question; three example queries (access control, injection, poisoning) with ranked chunks, citations and quarantine; corpus composition; security tests with what each proves.
 - **Coverage**: ATT&CK v20.1 matrix (15 tactics, including Stealth and Defense Impairment) marking triage alert types (console-authored mapping), RAG corpus tags and homelab exercises.
 - **Learn**: the SOC loop, an eight-stop path through the console, the full glossary with search.

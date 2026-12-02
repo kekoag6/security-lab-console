@@ -18,6 +18,7 @@ Design, data flow and the live server's threat model are on one page in [DESIGN.
 |---|---|
 | **Overview** | Headline numbers for each project with the caveats each project states, links to published investigations, and what is real. |
 | **Triage** | Run picker (baseline, fault-injection, held-out set, local-model runs), the six headline metrics, and instruments: a confusion matrix, a containment funnel, the verdict mix by run, alerts over time, worker health, routed accuracy by alert type and time to decision. Then every alert: the planner's steps, each worker's evidence with the cited log rows, policy findings, the judge's proposal against the final verdict, and the handoff note. Then the approval queue, ledger and dry-run log. |
+| **Investigate** | A guided, eight-step walkthrough of any alert: read it, know the pattern (what would make it malicious or benign), plan the checks, gather the evidence (each check's question, an illustrative KQL query, and the cited log rows), weigh it and make your own call, check that call against the judge, the policy layer and the ground truth, decide on containment safely, and write the handoff. You predict before looking and decide before the answer is revealed; predictions, calls and notes stay in your browser tab. Eight practice alerts are suggested, each chosen to teach something different. |
 | **Detection RAG** | Recall@k curves and MRR for five retrieval variants on three question sets, recall by question type, the refusal gate as a dot plot, and every question. Then three example queries run against detection-rag's real code, showing access control, prompt injection and RAG poisoning step by step; what is in the library; and its 39 security tests with what each proves. |
 | **Coverage** | The MITRE ATT&CK Enterprise v20.1 matrix, marking which techniques the triage alert types, the RAG corpus and the homelab exercises touch. |
 | **Homelab** | Placeholder for the rest of milestone 2: nothing in the lab has been built or run yet. |
@@ -37,7 +38,7 @@ Design, data flow and the live server's threat model are on one page in [DESIGN.
 | Approve / reject in the static demo | **Simulated** in your browser tab (sessionStorage), labelled DEMO and SIMULATED, written nowhere. |
 | Approve / reject in live mode | **Real**: the server runs `python3 -m triage approve --run … --action … --approver=<name>` and the run's approval ledger records the decision. By default this happens on copies of the run folders in `var/live-runs/`. |
 | Approver identity | **Unauthenticated.** It is a typed name. triage-agents documents the same gap; agent names such as `judge` or `system` are refused by its CLI. |
-| Glossary and tooltips | **Original text** written for this console, not copied from vendor documentation. |
+| Glossary, tooltips and walkthrough | **Original text** written for this console, not copied from vendor documentation. The KQL in the walkthrough is illustrative, written against this lab's synthetic tables, and never run. |
 
 ## Run it
 
@@ -67,7 +68,7 @@ Then open http://127.0.0.1:8787/. To record decisions in triage-agents' real run
 python3 -m console.serve --use-real-runs
 ```
 
-Tests (about 12 seconds; the real-project tests skip themselves when the projects are absent):
+Tests (about 10 seconds; the real-project tests skip themselves when the projects are absent):
 
 ```bash
 python3 -m unittest discover -s tests -t .
@@ -90,6 +91,7 @@ python3 -m unittest discover -s tests -t .
   - Live mode starts no process even when detection-rag is present.
   - A failed probe is reported, not raised.
   - Against the real detection-rag, the probe and its security tests leave its code, tests, eval files and corpus unchanged, and a public caller never sees a restricted chunk.
+- **Teaching content** (`tests/test_content.py`): every signal, investigation step, action and alert type in the data has an explanation; the walkthrough's mandatory steps match triage-agents' `policy.py`; practice alerts exist; every tooltip key and glossary cross-link resolves.
 - **Live server** (`tests/test_serve.py`):
   - It binds 127.0.0.1 with no way to change that.
   - Foreign Host headers, cross-origin POSTs, non-JSON bodies and preflights are refused.
@@ -102,6 +104,7 @@ python3 -m unittest discover -s tests -t .
 
 | | |
 |---|---|
+| ![Investigate: practice alerts](docs/screenshots/investigate.png) | ![Investigate: gathering evidence](docs/screenshots/investigate-evidence.png) |
 | ![Triage instruments](docs/screenshots/triage-instruments.png) | ![Detection RAG](docs/screenshots/rag.png) |
 | ![ATT&CK coverage](docs/screenshots/coverage.png) | ![Learn](docs/screenshots/learn.png) |
 | ![Triage, full page](docs/screenshots/triage.png) | ![Approval queue in live mode](docs/screenshots/triage-approval-queue-live.png) |
@@ -114,7 +117,7 @@ console/snapshot.py   read-only collectors for the three projects, ATT&CK reader
 console/rag_probe.py  runs detection-rag's example queries and security tests (static build only)
 console/build.py      static build: writes site/data/snapshot.js
 console/serve.py      live server: 127.0.0.1 only, approve/reject via triage's CLI
-site/                 index.html, assets/{app.js, charts.js, glossary.js, app.css, fonts/}, data/snapshot.js
+site/                 index.html, assets/{app.js, charts.js, glossary.js, playbook.js, app.css, fonts/}, data/snapshot.js
 tests/                unittest suite (synthetic fake project trees)
 docs/screenshots/     screenshots
 ```

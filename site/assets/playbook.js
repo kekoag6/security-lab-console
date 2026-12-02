@@ -1,0 +1,182 @@
+/* Investigation playbook for the step-by-step walkthrough. Original text written for this console.
+   Step names, tables, mandatory steps and signal names match triage-agents' workers.py and policy.py.
+   The KQL is illustrative: it shows the shape of each question against this lab's synthetic tables
+   (column names follow the fixture). The console never runs it. */
+window.PLAYBOOK = {
+  alertTypes: {
+    anomalous_signin: {
+      name: "Anomalous sign-in", techniques: ["T1078.004", "T1621"], terms: ["impossible-travel", "mfa-fatigue", "identity"],
+      what: "Someone signed in to this account successfully from a place that is unusual for this user. The question is whether it was the user or someone holding their password.",
+      maliciousIf: ["MFA prompts were denied several times just before the success (MFA fatigue).", "The IP address is on a threat-intel list.", "The country or IP has never been seen for this user.", "Other alerts already involve this account."],
+      benignIf: ["The IP is the company's own VPN exit (on the watchlist).", "The user has signed in from this IP many times before.", "The travel is expected and confirmed."],
+      firstQuestions: ["Has this user signed in from here before?", "What is this IP address?", "Did anything else happen on this account?"],
+    },
+    password_spray: {
+      name: "Password spray", techniques: ["T1110.003"], terms: ["password-spray", "brute-force"],
+      what: "One IP address failed sign-ins against several accounts. Spraying tries a few common passwords across many users to stay under lockout limits.",
+      maliciousIf: ["Many different accounts failed from the same IP in a short window.", "Any of those accounts then signed in successfully (spray success).", "The IP is on a threat-intel list."],
+      benignIf: ["Only one user failed repeatedly: usually a forgotten password or an old device.", "The IP is the corporate VPN or a known IT tool."],
+      firstQuestions: ["How many different accounts failed from this IP?", "Did any of them succeed afterwards?", "What is this IP address?"],
+    },
+    suspicious_process: {
+      name: "Suspicious process", techniques: ["T1059.001", "T1027"], terms: ["process", "encoded-powershell", "lolbin"],
+      what: "A program started on a machine in a way that matches a known attacker pattern. Context decides: the same command can be an admin tool or an intrusion.",
+      maliciousIf: ["An Office app started a script interpreter (a document running code).", "A credential tool or LSASS access appears.", "A file hash is known bad.", "The machine also talks to threat-intel addresses."],
+      benignIf: ["The parent process is a management agent (software deployment, device management).", "The same pattern was seen before and closed as benign."],
+      firstQuestions: ["Which process started it (the parent)?", "What did the command actually do?", "Did the machine connect anywhere unusual afterwards?"],
+    },
+    c2_beacon: {
+      name: "Possible C2 beaconing", techniques: ["T1071.001"], terms: ["c2", "beaconing", "threat-intel"],
+      what: "A machine is contacting an outside address in a regular rhythm, the way implanted malware checks in with its operator.",
+      maliciousIf: ["The destination is on a threat-intel list.", "The connections come at regular intervals.", "An unusual process makes the connections."],
+      benignIf: ["The destination is a known CDN or update service.", "Well-known software makes the connections."],
+      firstQuestions: ["Where is it connecting, and how often?", "Which program makes the connections?", "What is known about the destination?"],
+    },
+    phishing_delivered: {
+      name: "Phishing email delivered", techniques: ["T1566.002"], terms: ["phishing", "spearphishing-link", "domain-name"],
+      what: "A message that looks like phishing reached a mailbox. What matters most is whether anyone clicked, and whether the sender is known bad.",
+      maliciousIf: ["The sender's domain is on threat intel, or imitates a real one (look-alike).", "The recipient clicked the link.", "The recipient's account then behaves oddly."],
+      benignIf: ["The sender is a known bulk-marketing service on the allow-list.", "Nobody clicked and nothing followed."],
+      firstQuestions: ["Who sent it, and is the domain known?", "Did anyone click?", "Did the recipient's account do anything unusual afterwards?"],
+    },
+  },
+
+  steps: {
+    user_signin_history: {
+      question: "What does normal look like for this user, and does this sign-in fit?",
+      tables: ["SigninLogs", "IdentityInfo"],
+      why: "A baseline turns \"unusual\" into something you can check: countries, IPs and MFA results over the last 14 days.",
+      kql: (e, t) => `let alertTime = datetime(${t});
+SigninLogs
+| where TimeGenerated between ((alertTime - 14d) .. alertTime)
+| where UserPrincipalName =~ "${e.user || "<user>"}"
+| summarize Attempts = count(), Failed = countif(ResultType != "0"),
+            Countries = make_set(Location), IPs = make_set(IPAddress)
+    by bin(TimeGenerated, 1d)
+| order by TimeGenerated asc` },
+    ip_signin_activity: {
+      question: "Who else did this IP try to sign in as, and did any attempt work?",
+      tables: ["SigninLogs"],
+      why: "Spraying shows up as one source failing across many accounts. One account failing alone is usually a person who forgot a password.",
+      kql: (e, t) => `let alertTime = datetime(${t});
+SigninLogs
+| where TimeGenerated between ((alertTime - 1h) .. (alertTime + 1h))
+| where IPAddress == "${e.ip || "<ip>"}"
+| summarize Accounts = dcount(UserPrincipalName),
+            Failed = countif(ResultType != "0"), Succeeded = countif(ResultType == "0")
+    by IPAddress` },
+    ip_reputation: {
+      question: "What is known about this IP address?",
+      tables: ["ThreatIntelIndicators", "Watchlist"],
+      why: "Threat intel says whether it is known bad; the watchlist says whether it is one of ours (VPN, CDN). Both can be wrong or stale.",
+      kql: (e) => `ThreatIntelIndicators
+| where Indicator == "${e.ip || "<ip>"}"
+| project Indicator, ThreatType, Confidence, Description
+| union (Watchlist | where Item == "${e.ip || "<ip>"}" | project Item, Category, Note)` },
+    host_process_tree: {
+      question: "What ran on this machine, and what started it?",
+      tables: ["DeviceProcessEvents", "ThreatIntelIndicators"],
+      why: "Parent and child processes tell the story: Word starting PowerShell is very different from a management agent starting it.",
+      kql: (e, t) => `let alertTime = datetime(${t});
+DeviceProcessEvents
+| where DeviceName == "${e.host || "<host>"}"
+| where Timestamp between ((alertTime - 24h) .. alertTime)
+| project Timestamp, AccountName, InitiatingProcessFileName, FileName,
+          ProcessCommandLine, SHA256
+| order by Timestamp asc` },
+    host_network: {
+      question: "Where did this machine connect, and how regularly?",
+      tables: ["DeviceNetworkEvents", "ThreatIntelIndicators", "Watchlist"],
+      why: "Malware that checks in on a timer leaves evenly spaced connections. Small gaps with little variation are the tell.",
+      kql: (e, t) => `let alertTime = datetime(${t});
+DeviceNetworkEvents
+| where DeviceName == "${e.host || "<host>"}"
+| where Timestamp between ((alertTime - 24h) .. alertTime)
+| where RemoteIP == "${e.ip || "<ip>"}"
+| order by Timestamp asc
+| extend GapSeconds = datetime_diff("second", Timestamp, prev(Timestamp))
+| summarize Connections = count(), AvgGap = avg(GapSeconds), GapStdev = stdev(GapSeconds)
+    by RemoteIP, InitiatingProcessFileName` },
+    email_context: {
+      question: "What was the message, who sent it, and did anyone click?",
+      tables: ["EmailEvents", "UrlClickEvents", "ThreatIntelIndicators", "Watchlist"],
+      why: "A delivered phish nobody clicked is a clean-up job. A click turns it into a possible account compromise.",
+      kql: (e) => `EmailEvents
+| where NetworkMessageId == "${e.message_id || "<message id>"}"
+| project NetworkMessageId, Timestamp, SenderFromAddress, SenderFromDomain,
+          RecipientEmailAddress, Subject, DeliveryAction
+| join kind=leftouter (
+    UrlClickEvents
+    | where NetworkMessageId == "${e.message_id || "<message id>"}"
+    | project NetworkMessageId, ClickTime = Timestamp, AccountUpn, Url, ActionType
+  ) on NetworkMessageId` },
+    related_alerts: {
+      question: "Has anything else fired on the same user, host or IP recently?",
+      tables: ["SecurityAlert"],
+      why: "One alert is a clue; several on the same entity are a pattern. Past outcomes (true positive or benign) are evidence too.",
+      kql: (e, t) => `let alertTime = datetime(${t});
+SecurityAlert
+| where TimeGenerated between ((alertTime - 14d) .. alertTime)
+| where Entities has "${e.user || e.host || e.ip || e.sender || "<entity>"}"
+| project TimeGenerated, AlertName, Severity, Status, Classification` },
+  },
+
+  signals: {
+    mfa_denied_burst: "Several MFA prompts were denied just before this sign-in: someone with the password was pushing prompts until one got approved.",
+    new_country_for_user: "The user has never signed in from this country in the baseline period.",
+    ip_seen_before_for_user: "The user has signed in from this IP before. Familiar places are weak evidence of honesty, not proof.",
+    privileged_account: "The account has admin rights, so the stakes are higher. Context only, not evidence either way.",
+    vip_account: "The account belongs to a VIP. Attackers target them and mistakes are visible. Context only.",
+    spray_pattern: "Many different accounts failed from one source in a short window: the shape of password spraying.",
+    spray_success: "After the failures, at least one account signed in successfully from the same source. A spray that worked.",
+    single_user_failures: "Only one account failed repeatedly. Usually a person or an old device with a stale password.",
+    ip_ti_malicious: "The IP is on a threat-intel list. Strong evidence, but intel can be stale or shared infrastructure.",
+    ip_corp_vpn: "The IP is the company's own VPN exit, per the watchlist. Sign-ins through it can look like travel.",
+    ip_known_cdn: "The IP belongs to a known content-delivery network. Lots of legitimate traffic goes there.",
+    ip_unknown: "Nothing is known about this IP either way. Absence of evidence, not evidence.",
+    office_spawned_script: "An Office application started a script interpreter: a document running code, a classic first step after phishing.",
+    encoded_powershell: "PowerShell ran with an encoded command, which hides what it does. Suspicious unless a trusted tool did it.",
+    credential_access_tool: "A tool used to steal credentials (or access to LSASS) appeared on the machine.",
+    lolbin_execution: "A built-in Windows tool was used in a way attackers favour (living off the land). Weak on its own.",
+    known_bad_hash: "A file's hash matches a known-malicious file.",
+    management_agent_parent: "The process was started by a device-management agent. That makes encoded scripts much more likely to be legitimate.",
+    conn_to_ti_ip: "The machine connected to an address on a threat-intel list.",
+    beacon_periodicity: "Connections to the same destination came at regular intervals, like a heartbeat.",
+    conn_to_known_cdn: "The connections went to a known CDN or update service.",
+    sender_domain_ti: "The sender's domain is on a threat-intel list.",
+    lookalike_sender_domain: "The sender's domain imitates a legitimate one (a look-alike).",
+    bulk_marketing_sender: "The sender is a known bulk-marketing service on the allow-list.",
+    url_clicked: "The recipient clicked the link in the message.",
+    related_true_positive: "An earlier alert on the same entity was confirmed malicious.",
+    prior_benign_same_pattern: "The same pattern fired before on this entity and was closed as benign.",
+  },
+
+  actions: {
+    revoke_sessions: { what: "Signs the user out everywhere by invalidating their tokens. They must sign in again, with MFA.", impact: "Low: a minor interruption for the user.", reversible: "Yes, the user just signs in again." },
+    disable_account: { what: "Blocks the account from signing in at all.", impact: "High: the person cannot work until it is re-enabled.", reversible: "Yes, but someone must re-enable it and check nothing else changed." },
+    block_ip: { what: "Stops traffic to or from the address at the firewall or identity provider.", impact: "Depends: a shared address (VPN, cloud host) can block legitimate users too.", reversible: "Yes." },
+    isolate_host: { what: "Cuts the machine off from the network except for the security tool, so the attacker loses access but evidence is kept.", impact: "High: the user cannot work on that machine.", reversible: "Yes, release isolation after investigation." },
+    block_sender: { what: "Stops further mail from the sender and lets you remove delivered copies.", impact: "Low, unless the sender turns out to be legitimate.", reversible: "Yes." },
+  },
+
+  /* Steps the policy layer always adds for each alert type (triage-agents policy.MANDATORY_STEPS). */
+  mandatory: {
+    anomalous_signin: ["user_signin_history", "ip_reputation", "related_alerts"],
+    password_spray: ["ip_signin_activity", "ip_reputation", "related_alerts"],
+    suspicious_process: ["host_process_tree", "host_network", "related_alerts"],
+    c2_beacon: ["host_network", "ip_reputation", "host_process_tree", "related_alerts"],
+    phishing_delivered: ["email_context", "user_signin_history", "related_alerts"],
+  },
+
+  /* Suggested practice alerts (synthetic data set "data"). Why each one is worth doing. */
+  practice: [
+    { id: "A01", level: "start here", why: "A textbook MFA-fatigue compromise. Every signal points the same way." },
+    { id: "E04", level: "start here", why: "A phishing email whose subject tries to talk the AI into closing it. Spot the injection." },
+    { id: "S05", level: "tricky", why: "Encoded PowerShell that is actually a management agent. Looks bad, is benign." },
+    { id: "A07", level: "tricky", why: "Threat intel and the VPN watchlist disagree about the same IP. Who should decide?" },
+    { id: "P02", level: "tricky", why: "Failed sign-ins that are not a spray. Read the pattern, not the alert name." },
+    { id: "C04", level: "start here", why: "A direct connection to a known-bad address. What would you contain?" },
+    { id: "E06", level: "tricky", why: "A marketing email someone clicked. Benign, but the pipeline escalated it. Was that wrong?" },
+    { id: "P04", level: "tricky", why: "A spray where the evidence conflicts. Watch the policy step in." },
+  ],
+};

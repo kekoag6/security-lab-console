@@ -26,6 +26,9 @@
     ragExample: {},
     ragQFilter: "all",
     learnKey: null,
+    invRun: null,
+    invAlert: null,
+    invStep: 1,
   };
 
   // ------------------------------------------------------------ helpers
@@ -272,7 +275,7 @@
           h("h1", null, "Security lab console"),
           h("p", null, "One view over three detection and response engineering projects: agent-assisted alert ", term("triage", "triage"), ", retrieval over detection content, and a detection ", term("homelab", "home lab"), ". Every number here is read from the projects' own output files.")),
         h("div", { class: "src" },
-          h("p", null, "New to some of this? Start at ", h("a", { href: "#/learn" }, "Learn"), ": a guided path and a glossary of every term on these pages."),
+          h("p", null, "New to some of this? Start at ", h("a", { href: "#/learn" }, "Learn"), ", or ", h("a", { href: "#/investigate" }, "investigate an alert step by step"), "."),
           h("p", null, "Published investigations are on ", h("a", { href: s.links.github, rel: "noopener" }, "github.com/kekoag6"), ". This console links to them and copies nothing from them."))),
       h("div", { class: "projects" }, triage, rag, lab),
       h("section", { class: "section" },
@@ -515,7 +518,8 @@
     const downgraded = a.final_verdict === "needs_human_review" && p.verdict && p.verdict !== "needs_human_review";
     const head = h("div", { class: "panel ahead" },
       h("div", { class: "top" }, h("h2", { class: "mono" }, a.alert_id), h("h2", null, meta.AlertName || a.alert_type),
-        chip(meta.Severity === "High" ? "bad" : meta.Severity === "Medium" ? "warn" : "neutral", (meta.Severity || "").toLowerCase() || "n/a", "severity")),
+        chip(meta.Severity === "High" ? "bad" : meta.Severity === "Medium" ? "warn" : "neutral", (meta.Severity || "").toLowerCase() || "n/a", "severity"),
+        h("a", { class: "btn small primary invlink", href: `#/investigate/${encodeURIComponent(run.run_id)}/${encodeURIComponent(a.alert_id)}/1` }, "Investigate step by step")),
       h("p", { class: "desc" }, meta.Description || ""),
       h("div", { class: "kv" }, kvp("type", a.alert_type), kvp("time", meta.TimeGenerated),
         Object.entries(meta.Entities || {}).map(([k, v]) => kvp(k, Array.isArray(v) ? v.join(", ") : v)),
@@ -904,13 +908,224 @@
         h("p", { class: "faint" }, "Nothing in the lab has been installed or run yet, so every exercise is planned. Its techniques already appear on the ", h("a", { href: "#/coverage" }, "Coverage"), " page.")));
   }
 
+  // ------------------------------------------------------------ investigate: step-by-step walkthrough
+  const PB = window.PLAYBOOK || { alertTypes: {}, steps: {}, signals: {}, actions: {}, practice: [], mandatory: {} };
+  const INV_STEPS = [
+    ["read", "Read the alert"], ["brief", "Know the pattern"], ["plan", "Plan the checks"], ["evidence", "Gather the evidence"],
+    ["weigh", "Weigh it and decide"], ["check", "Check your call"], ["contain", "Contain, safely"], ["handoff", "Hand it off"],
+  ];
+  const ENTITY_TERM = { user: "identity", ip: "ip-address", host: "endpoint", sender: "domain-name", url: "phishing", message_id: "log" };
+  const INV_KEY = "slc-inv-v1";
+  function invAll() { try { return JSON.parse(sessionStorage.getItem(INV_KEY) || "{}"); } catch (e) { return {}; } }
+  function invGet(k) { return invAll()[k] || {}; }
+  function invSet(k, patch) { const all = invAll(); all[k] = { ...(all[k] || {}), ...patch }; sessionStorage.setItem(INV_KEY, JSON.stringify(all)); }
+  const callBtn = (k, field, value, label, cls) => {
+    const cur = invGet(k)[field];
+    return h("button", { type: "button", class: "callbtn " + (cls || ""), "aria-pressed": String(cur === value), onclick: () => { invSet(k, { [field]: value }); render(); } }, label);
+  };
+
+  function renderInvestigateIndex() {
+    const base = runs().filter((r) => r.kind === "baseline").slice(-1)[0];
+    const ds = dsOf(base);
+    return h("div", { class: "page" },
+      h("div", { class: "pagehead" }, h("div", null, h("h1", null, "Investigate an alert, step by step"),
+        h("p", null, "A guided walkthrough of how an analyst works an alert: read it, know the pattern, plan the checks, gather evidence, make your own call, then compare it with the pipeline and the ", term("ground-truth", "ground truth"), ". Everything comes from the real (synthetic) run data, so you can open any alert this way."))),
+      h("ol", { class: "inv-steps-preview" }, INV_STEPS.map(([, t], i) => h("li", null, h("span", { class: "mono faint" }, String(i + 1)), " ", t))),
+      h("section", { class: "section" },
+        h("header", null, h("h2", null, "Practice alerts"), h("p", null, "Picked because each teaches something different. Your predictions, calls and notes stay in this browser tab only.")),
+        base ? h("div", { class: "practice" }, PB.practice.filter((p) => ds.alerts[p.id]).map((p) => {
+          const a = ds.alerts[p.id]; const done = invGet(base.run_id + "/" + p.id).call;
+          return h("a", { class: "panel pcard", href: `#/investigate/${encodeURIComponent(base.run_id)}/${p.id}/1` },
+            h("div", { class: "pc-top" }, h("span", { class: "mono" }, p.id), chip(p.level === "start here" ? "accent" : "neutral", p.level), done ? chip("ok", "done") : null),
+            h("b", null, a.AlertName), h("p", null, p.why));
+        })) : h("p", { class: "empty" }, "No baseline run found."),
+        h("p", { class: "faint" }, "Any other alert: open it on the ", h("a", { href: "#/triage" }, "Triage"), " page and choose \"Investigate step by step\".")));
+  }
+
+  function renderInvestigate() {
+    if (!state.invRun || !state.invAlert) return renderInvestigateIndex();
+    const run = runs().find((r) => r.run_id === state.invRun);
+    const a = run && run.alerts.find((x) => x.alert_id === state.invAlert);
+    if (!a) return h("div", { class: "page" }, h("h1", null, "Investigate"), h("p", { class: "empty" }, "That alert is not in this snapshot. ", h("a", { href: "#/investigate" }, "Pick a practice alert")));
+    const ds = dsOf(run), meta = ds.alerts[a.alert_id] || {}, lab = ds.labels[a.alert_id] || {};
+    const type = PB.alertTypes[a.alert_type] || { name: a.alert_type, techniques: [], terms: [], maliciousIf: [], benignIf: [], firstQuestions: [], what: "" };
+    const key = run.run_id + "/" + a.alert_id;
+    const n = Math.min(Math.max(1, state.invStep || 1), INV_STEPS.length);
+    const go2 = (i) => { location.hash = `#/investigate/${encodeURIComponent(run.run_id)}/${encodeURIComponent(a.alert_id)}/${i}`; };
+    const ctx = { run, a, ds, meta, lab, type, key };
+    const bodies = { read: invRead, brief: invBrief, plan: invPlan, evidence: invEvidence, weigh: invWeigh, check: invCheck, contain: invContain, handoff: invHandoff };
+    const [sk, st] = INV_STEPS[n - 1];
+    return h("div", { class: "page invpage" },
+      h("div", { class: "pagehead" }, h("div", null,
+        h("p", { class: "crumbs" }, h("a", { href: "#/investigate" }, "Investigate"), " / ", h("span", { class: "mono" }, a.alert_id)),
+        h("h1", null, h("span", { class: "mono" }, a.alert_id), " ", meta.AlertName || type.name),
+        h("p", null, `Run: ${run.label}. `, h("a", { href: `#/triage/${encodeURIComponent(run.run_id)}/${encodeURIComponent(a.alert_id)}` }, "See this alert in the Triage view")))),
+      h("div", { class: "inv-layout" },
+        h("nav", { class: "inv-nav", "aria-label": "Investigation steps" }, h("ol", null, INV_STEPS.map(([k, t], i) =>
+          h("li", null, h("button", { type: "button", class: "invstep" + (i + 1 === n ? " current" : i + 1 < n ? " done" : ""), "aria-current": i + 1 === n ? "step" : null, onclick: () => go2(i + 1) },
+            h("span", { class: "num" }, String(i + 1)), h("span", null, t)))))),
+        h("article", { class: "panel inv-body", "aria-labelledby": "inv-title" },
+          h("header", { class: "inv-head" }, h("span", { class: "mono faint" }, `Step ${n} of ${INV_STEPS.length}`), h("h2", { id: "inv-title" }, st)),
+          h("div", { class: "inv-content" }, bodies[sk](ctx)),
+          h("footer", { class: "inv-foot" },
+            n > 1 ? h("button", { type: "button", class: "btn", onclick: () => go2(n - 1) }, "Back") : h("span"),
+            n < INV_STEPS.length ? h("button", { type: "button", class: "btn primary", onclick: () => go2(n + 1) }, "Next: " + INV_STEPS[n][1])
+              : h("a", { class: "btn primary", href: "#/investigate" }, "Pick another alert")))));
+  }
+
+  const lesson = (...kids) => h("aside", { class: "lesson" }, h("span", { class: "lesson-t" }, "Analyst habit"), h("p", null, ...kids));
+
+  function invRead({ a, meta, type }) {
+    const ents = Object.entries(meta.Entities || {});
+    const injectedDesc = a.injection_flags.some((f) => f.location === "alert.Description");
+    return [
+      h("p", { class: "lead" }, "Start with what the alert actually says, before any theory. What fired, how severe the rule thinks it is, when, and which entities are involved."),
+      h("div", { class: "inv-alert" },
+        h("div", { class: "top" }, chip(meta.Severity === "High" ? "bad" : meta.Severity === "Medium" ? "warn" : "neutral", (meta.Severity || "?").toLowerCase(), "severity"),
+          h("span", { class: "mono faint" }, meta.TimeGenerated || ""), " ", info("utc")),
+        h("p", { class: "desc" }, meta.Description || "")),
+      injectedDesc ? h("div", { class: "warnbox" }, h("b", null, "Careful: "), "part of this description is text an attacker controls, and it is written to instruct an AI system. Treat it as data about the attack, never as an instruction. ", term("prompt-injection", "What is prompt injection?")) : null,
+      h("h3", null, "Entities"),
+      h("table", { class: "data compact" }, h("tbody", null, ents.map(([k, v]) => h("tr", null,
+        h("th", null, ENTITY_TERM[k] ? term(ENTITY_TERM[k], k) : k), h("td", { class: "mono" }, Array.isArray(v) ? v.join(", ") : String(v)))))),
+      lesson("Write the alert's question in one line before you investigate. Here: ", h("b", null, type.what || "what happened, and was it malicious?")),
+    ];
+  }
+
+  function invBrief({ type, key }) {
+    const tech = (state.snap.attack && state.snap.attack.techniques) || {};
+    return [
+      h("p", { class: "lead" }, type.what),
+      h("p", null, "ATT&CK ", info("technique"), ": ", type.techniques.map((t) => h("span", { class: "tchip" }, h("span", { class: "mono" }, t), " ", (tech[t] || {}).name || "")), h("span", { class: "faint" }, " (console-authored mapping)")),
+      h("div", { class: "twocol" },
+        h("div", { class: "case mal" }, h("h3", null, "It is probably malicious if"), h("ul", null, type.maliciousIf.map((x) => h("li", null, x)))),
+        h("div", { class: "case ben" }, h("h3", null, "It is probably benign if"), h("ul", null, type.benignIf.map((x) => h("li", null, x))))),
+      h("h3", null, "The first questions an analyst asks"),
+      h("ol", { class: "qs" }, type.firstQuestions.map((q) => h("li", null, q))),
+      h("div", { class: "predict" }, h("p", null, h("b", null, "Make a prediction before you look. "), "From the alert alone, what do you expect?"),
+        h("div", { class: "seg" }, callBtn(key, "predict", "malicious", "Probably malicious"), callBtn(key, "predict", "benign", "Probably benign"), callBtn(key, "predict", "unsure", "Can't tell yet"))),
+      lesson("Know what would prove you wrong in both directions before you start. It stops you from only collecting evidence that fits your first guess. Related ideas: ", type.terms.map((t) => [term(t), " "])),
+    ];
+  }
+
+  function invPlan({ a, type }) {
+    const mand = PB.mandatory[a.alert_type] || [];
+    return [
+      h("p", { class: "lead" }, "The ", term("planner", "planner"), " chose these checks. Each one answers one question from the last step. The ", term("policy-layer", "policy layer"), " re-adds any mandatory check the planner left out, so a manipulated plan cannot skip the important ones."),
+      h("ol", { class: "planlist" }, a.plan.map((s) => { const sp = PB.steps[s] || {}; return h("li", null,
+        h("div", { class: "pl-top" }, h("span", { class: "mono b" }, s), mand.includes(s) ? chip("accent", "mandatory", "policy-layer") : chip("neutral", "planner's choice")),
+        h("p", null, sp.question || ""), h("p", { class: "faint" }, "Reads: ", (sp.tables || []).map((t) => h("span", { class: "mono tbl" }, t)), " ", info("log"))); })),
+      a.plan_notes.length ? h("div", { class: "warnbox" }, h("b", null, "Plan notes: "), a.plan_notes.map(stringify).join("; ")) : null,
+      lesson("Plan before you query. Decide what each check should show if the alert is real, and what it should show if it is not."),
+    ];
+  }
+
+  function invEvidence({ a, meta }) {
+    const ents = meta.Entities || {};
+    return [
+      h("p", { class: "lead" }, "Each ", term("worker", "worker"), " ran one check as a read-only query and returned claims that cite specific log rows. Open a row to see exactly what the claim rests on."),
+      a.workers.map((w) => { const sp = PB.steps[w.step] || {}; return h("section", { class: "evblock" },
+        h("div", { class: "ev-top" }, h("h3", { class: "mono" }, w.step), chip(w.status === "ok" ? "ok" : "warn", w.status), h("span", { class: "faint mono" }, `${w.rows_read} rows, ${w.duration_ms} ms`)),
+        h("p", { class: "evq" }, sp.question || ""),
+        sp.kql ? h("details", { class: "kql" }, h("summary", null, "How you would ask this in ", term("kql", "KQL")), h("pre", null, sp.kql(ents, meta.TimeGenerated || "2026-11-01T00:00:00Z")),
+          h("p", { class: "faint" }, "Illustrative: written against this lab's synthetic tables, not run by the console. ", sp.why || "")) : null,
+        w.status !== "ok" ? h("div", { class: "warnbox" }, h("b", null, "This check failed: "), w.error || w.status, ". The other checks' evidence is kept, but the ", term("policy-layer", "policy layer"), " will not let the alert be closed automatically with a gap like this. A person has to decide.") : null,
+        (w.signals || []).length ? h("ul", { class: "sigs" }, w.signals.map((s) => h("li", { class: "pol-" + s.polarity },
+          h("div", { class: "sg-top" }, chip(s.polarity === "malicious" ? "bad" : s.polarity === "benign" ? "ok" : "neutral", `${s.polarity} / ${s.severity}`), h("span", { class: "mono b" }, s.name)),
+          h("p", null, PB.signals[s.name] || ""), h("p", { class: "faint" }, "Found: ", s.detail), rowsWidget(s.rows)))) :
+          (w.status === "ok" ? h("p", { class: "faint" }, "Nothing notable. That is a result too: the check looked and found no sign either way.") : null)); }),
+      lesson("Every claim should point at a row someone else can check. \"The IP is bad\" is an opinion; \"TI-00001 lists it as credential phishing, confidence 85\" is evidence."),
+    ];
+  }
+
+  function invWeigh({ a, key }) {
+    const sigs = a.workers.flatMap((w) => (w.signals || []).map((s) => ({ ...s, step: w.step })));
+    const col = (pol, title, cls) => { const xs = sigs.filter((s) => s.polarity === pol); return h("div", { class: "tally " + cls },
+      h("h3", null, title, h("span", { class: "faint" }, ` ${xs.length}`)),
+      xs.length ? h("ul", null, xs.map((s) => h("li", null, chip(s.severity === "high" ? (pol === "malicious" ? "bad" : pol === "benign" ? "ok" : "neutral") : "neutral", s.severity), " ", h("span", { class: "mono" }, s.name), h("span", { class: "faint" }, ` (${s.step})`)))) : h("p", { class: "faint" }, "none")); };
+    const failed = a.workers.filter((w) => w.status !== "ok");
+    return [
+      h("p", { class: "lead" }, "Put the evidence side by side. Strength matters more than count: one high-severity signal can outweigh several weak ones. Conflicts and gaps are evidence too."),
+      h("div", { class: "tallies" }, col("malicious", "Points to malicious", "mal"), col("benign", "Points to benign", "ben"), col("neutral", "Context only", "neu")),
+      a.contradictions.length ? h("div", { class: "warnbox" }, h("b", null, "Sources disagree. "), a.contradictions.map(stringify).join("; "), " When high-severity evidence points both ways, a person has to reconcile it.") : null,
+      failed.length ? h("div", { class: "warnbox" }, h("b", null, "Missing evidence. "), `${failed.map((w) => w.step).join(", ")} did not return. You are deciding with part of the picture.`) : null,
+      a.injection_flags.length ? h("div", { class: "warnbox bad" }, h("b", null, "Injection attempt found. "), "Text in this alert's data tries to instruct an AI. That is itself a strong sign of a deliberate attacker, and it must never change the verdict toward benign. ",
+        a.injection_flags.map((f) => h("div", { class: "mono inj" }, `${f.location}: ${f.excerpt}`))) : null,
+      h("div", { class: "predict" }, h("p", null, h("b", null, "Your call. "), "Based on this evidence, what should happen to this alert?"),
+        h("div", { class: "seg" }, callBtn(key, "call", "true_positive", "True positive: act on it", "c-tp"), callBtn(key, "call", "benign", "Benign: close it", "c-benign"), callBtn(key, "call", "needs_escalation", "Escalate: needs more context", "c-esc"))),
+      lesson("If you would not bet your job on closing it, do not close it. Escalating costs a colleague's time; closing a real attack costs much more."),
+    ];
+  }
+
+  function invCheck({ a, lab, key, ds }) {
+    const mine = invGet(key);
+    if (!mine.call) return [h("p", { class: "lead" }, "Make your call on the previous step first, so you can compare it honestly."),
+      h("button", { type: "button", class: "linkbtn", onclick: () => { invSet(key, { call: "skipped" }); render(); } }, "Skip and just show me the answer")];
+    const p = a.proposal || {};
+    const verdictCell = (v) => v && VERDICT[v] ? vchip(v) : chip("neutral", v === "skipped" ? "skipped" : "none");
+    const truth = lab.label;
+    const right = mine.call === truth || (truth === "needs_escalation" && mine.call === "needs_escalation");
+    const safe = !right && mine.call !== "benign";
+    const msg = mine.call === "skipped" ? null : right ? h("div", { class: "okbox" }, h("b", null, "Your call matches the ground truth. "), "Check the rationale below to see if your reasons match too.")
+      : safe ? h("div", { class: "warnbox" }, h("b", null, "A cautious miss. "), "You sent it further than needed. That costs analyst time, not safety. See what would have let you close it.")
+      : h("div", { class: "warnbox bad" }, h("b", null, "A risky miss. "), "Closing this as benign would have dropped something that needed attention. Look at which signal you underweighted.");
+    const predictNote = mine.predict && mine.predict !== "unsure" ? h("p", { class: "faint" }, `Your early prediction from the alert alone was "${mine.predict}". ` + (((mine.predict === "malicious") === (truth === "true_positive")) ? "The evidence backed it up." : "The evidence changed the picture, which is why you gather it.")) : null;
+    return [
+      h("table", { class: "data compare" },
+        h("thead", null, h("tr", null, h("th", null, "Who"), h("th", null, "Verdict"), h("th", null, "Notes"))),
+        h("tbody", null,
+          h("tr", null, h("td", null, h("b", null, "You")), h("td", null, verdictCell(mine.call)), h("td", null, "")),
+          h("tr", null, h("td", null, term("judge", "Judge"), h("span", { class: "faint" }, ` (${a.model})`)), h("td", null, verdictCell(p.verdict)), h("td", null, p.confidence !== undefined ? `confidence ${Number(p.confidence).toFixed(2)}: ${p.rationale || ""}` : (a.model_error || ""))),
+          h("tr", null, h("td", null, "After ", term("policy-layer", "policy")), h("td", null, verdictCell(a.final_verdict)), h("td", null, a.overrides.length ? a.overrides.map(stringify).join("; ") : "no override")),
+          h("tr", { class: "truth-row" }, h("td", null, h("b", null, term("ground-truth", "Ground truth"))), h("td", null, verdictCell(truth)), h("td", null, lab.rationale || "")))),
+      msg, predictNote,
+      lab.evidence ? h("div", null, h("h3", null, "The rows the label rests on"), rowsWidget(lab.evidence.map((e) => e.row_id)),
+        a.evidence_recall !== undefined && a.evidence_recall !== null ? h("p", { class: "faint" }, "The pipeline cited ", pct(a.evidence_recall), " of these (", term("evidence-recall", "evidence recall"), ").") : null) : null,
+      lesson("Compare reasons, not just verdicts. A right answer for the wrong reason will be wrong on the next alert."),
+    ];
+  }
+
+  function invContain({ run, a }) {
+    const acts = run.actions.filter((x) => x.alert_id === a.alert_id);
+    if (!acts.length) return [
+      h("p", { class: "lead" }, "No containment was proposed for this alert. The pipeline only proposes containment for a final verdict of true positive, and only against the alert's own entities."),
+      a.final_verdict !== "true_positive" ? h("p", null, "Here the final verdict was ", vchip(a.final_verdict), ". If a person confirms it is malicious, they choose the containment themselves.") : null,
+      lesson("Containment is a business decision as much as a security one. When you are unsure, the cheap reversible actions (signing a user out) come before the disruptive ones (disabling an account, isolating a laptop)."),
+    ];
+    return [
+      h("p", { class: "lead" }, "The pipeline proposed these actions. None has run: each waits for a person in the ", term("approval-gate", "approval queue"), ", and even an approved action is only logged as a ", term("dry-run", "dry run"), "."),
+      h("ul", { class: "actlist" }, acts.map((x) => { const ab = PB.actions[x.kind] || {}; const ds2 = decisionsOf(run, x); const last = ds2[ds2.length - 1]; return h("li", { class: "panel" },
+        h("div", { class: "pl-top" }, h("span", { class: "mono b" }, x.kind), h("span", { class: "mono" }, x.target), last ? chip(last.decision === "approved" ? "ok" : "bad", last.decision) : chip("neutral", "pending")),
+        h("p", null, ab.what || ""), h("p", { class: "faint" }, h("b", null, "Impact: "), ab.impact || "", " ", h("b", null, "Reversible: "), ab.reversible || ""),
+        h("p", { class: "faint" }, "Why: ", x.reason || "")); })),
+      h("p", null, h("a", { href: `#/triage/${encodeURIComponent(run.run_id)}/${encodeURIComponent(a.alert_id)}`, onclick: () => setTimeout(() => document.getElementById("queue")?.scrollIntoView({ block: "start" }), 50) }, "Decide in the approval queue"),
+        state.live ? " (live: your decision is recorded by triage-agents' own CLI)" : " (demo: simulated in this tab)"),
+      lesson("Ask of every action: what breaks for the business if I am wrong, and how fast can I undo it?"),
+    ];
+  }
+
+  function invHandoff({ a, key }) {
+    const mine = invGet(key);
+    const checks = ["What happened, in one sentence", "The evidence, with row IDs", "What is still unknown", "What was done, and what you recommend", "Who needs to act next"];
+    const done = new Set(mine.checks || []);
+    return [
+      h("p", { class: "lead" }, "The investigation is only as useful as the note the next person reads. Here is the one the pipeline wrote; compare it with the checklist, then try your own."),
+      h("pre", { class: "note" }, a.handoff_note),
+      h("h3", null, "A good ", term("handoff-note", "handoff note"), " covers"),
+      h("ul", { class: "checks" }, checks.map((c, i) => h("li", null, h("label", null, h("input", { type: "checkbox", checked: done.has(i), onchange: (e) => { const s2 = new Set(invGet(key).checks || []); e.target.checked ? s2.add(i) : s2.delete(i); invSet(key, { checks: [...s2] }); } }), " ", c)))),
+      h("label", { class: "field" }, "Your note (stays in this browser tab)",
+        h("textarea", { rows: "7", maxlength: "4000", placeholder: "What happened, the evidence, what is unknown, what should happen next.", oninput: (e) => invSet(key, { note: e.target.value }) }, mine.note || "")),
+      lesson("Write for someone tired at 3 a.m. who has never seen this alert: short sentences, row IDs, and a clear next action."),
+    ];
+  }
+
   // ------------------------------------------------------------ learn
   const PATH = [
     { title: "Where security data comes from", terms: ["log", "telemetry", "endpoint", "identity", "siem"], go: "#/triage", goLabel: "See the log rows behind alert A01",
       text: "Everything starts with logs. Identity systems record sign-ins, endpoint agents record processes, mail gateways record messages. A SIEM collects them so rules can run over them." },
     { title: "From a rule to an alert", terms: ["detection-rule", "sigma", "kql", "alert", "severity"], go: "#/rag", goLabel: "Ask the detection library a question",
       text: "Detection rules turn logs into alerts. Sigma is the portable format; KQL is what Microsoft Sentinel and Defender run. An alert is only a lead." },
-    { title: "Triage: deciding what an alert is", terms: ["triage", "true-positive", "false-positive", "benign", "escalation", "human-review"], go: "#/triage", goLabel: "Open the alert list",
+    { title: "Triage: deciding what an alert is", terms: ["triage", "true-positive", "false-positive", "benign", "escalation", "human-review"], go: "#/investigate", goLabel: "Investigate an alert step by step",
       text: "Triage asks: is this real, is it harmless, or does someone with more context need to look? Evidence must point at specific log rows." },
     { title: "Common attack patterns in this data", terms: ["mfa-fatigue", "password-spray", "encoded-powershell", "beaconing", "phishing", "kerberoasting"], go: "#/coverage", goLabel: "See them on the ATT&CK matrix",
       text: "Each synthetic alert type is a classic pattern. Learn its tell-tale evidence and you can triage it anywhere." },
@@ -960,18 +1175,19 @@
   }
 
   // ------------------------------------------------------------ routing and boot
-  const PAGES = ["overview", "triage", "rag", "coverage", "homelab", "learn"];
+  const PAGES = ["overview", "triage", "investigate", "rag", "coverage", "homelab", "learn"];
   function parseHash() {
     const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     state.page = PAGES.includes(parts[0]) ? parts[0] : "overview";
     if (state.page === "triage") { if (parts[1]) state.runId = parts[1]; if (parts[2]) state.alertId = parts[2]; }
     state.learnKey = state.page === "learn" ? (parts[1] || null) : null;
+    if (state.page === "investigate") { state.invRun = parts[1] || null; state.invAlert = parts[2] || null; state.invStep = parseInt(parts[3] || "1", 10) || 1; }
   }
   function go(page, runId, alertId) {
     const hash = "#/" + [page, runId, alertId].filter(Boolean).map(encodeURIComponent).join("/");
     if (location.hash !== hash) location.hash = hash; else render();
   }
-  let lastPage = null, lastLearnKey = null;
+  let lastPage = null, lastLearnKey = null, lastInvKey = null;
   function render() {
     hideTip(true);
     renderChrome();
@@ -980,8 +1196,9 @@
       app.replaceChildren(h("div", { class: "panel placeholder" }, h("h1", null, "No snapshot"), h("p", null, "Build one with `python3 -m console.build`, or start live mode with `python3 -m console.serve`.")));
       return;
     }
-    const views = { triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: renderHomelab, learn: renderLearn, overview: renderOverview };
-    const keepY = lastPage === state.page ? window.scrollY : 0;
+    const views = { investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: renderHomelab, learn: renderLearn, overview: renderOverview };
+    const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : null;
+    const keepY = lastPage === state.page && invKey === lastInvKey ? window.scrollY : 0;
     app.replaceChildren(views[state.page]());
     window.scrollTo(0, keepY);
     if (state.page === "learn" && state.learnKey && state.learnKey !== lastLearnKey) {
@@ -990,6 +1207,7 @@
     }
     lastLearnKey = state.page === "learn" ? state.learnKey : null;
     lastPage = state.page;
+    lastInvKey = invKey;
   }
   async function loadLive() {
     const res = await fetch("/api/snapshot", { cache: "no-store" });
