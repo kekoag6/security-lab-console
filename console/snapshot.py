@@ -448,6 +448,7 @@ def collect_rag(root: Path, check_dirty: bool = True, probe: dict | None = None)
                           "heldout": "Written separately and never tuned on. The honest synthetic number.",
                           "public": "Real public corpus (SigmaHQ, Azure-Sentinel, ATT&CK). Recall capped at "
                                     "min(k, number relevant) because many questions have dozens of matching rules."},
+            "walkthrough": collect_rag_walkthrough(root),
             "examples": probe.get("examples"), "corpus": probe.get("corpus"), "probe_ran_at": probe.get("ran_at"),
             "probe_error": probe.get("error"),
             "security_tests": probe.get("security_tests"),
@@ -505,10 +506,15 @@ def collect_homelab(root: Path, check_dirty: bool = True) -> dict:
 GUIDE_STATUSES = ("done", "current", "todo")
 
 
-def collect_guide(root: Path) -> dict | None:
-    """detection-homelab's step-by-step lab guide (guide/lab-guide.json), read-only and whitelisted:
-    only the fields the Homelab page renders, every value coerced to plain text."""
-    g = read_json(Path(root) / "guide" / "lab-guide.json")
+def collect_guide(root: Path, rel: str = "guide/lab-guide.json", label: str = "The lab guide",
+                  project: str = "detection-homelab") -> dict | None:
+    """A sibling project's step-by-step guide, read-only and whitelisted: only the fields the guide pages
+    render, every value coerced to plain text. Defaults to detection-homelab's guide/lab-guide.json;
+    detection-rag's guide/walkthrough.json uses the same schema."""
+    try:
+        g = read_json(Path(root) / rel)
+    except (ValueError, UnicodeDecodeError):
+        return {"error": f"{label} was left out of this build: {rel} in {project} is not valid JSON."}
     if not isinstance(g, dict) or not isinstance(g.get("parts"), list):
         return None
     txt = lambda v: "" if v is None else str(v)[:2000]
@@ -543,9 +549,14 @@ def collect_guide(root: Path) -> dict | None:
         check_privacy(guide)
     except PrivacyViolation:
         # Leave the guide out rather than fail the whole snapshot; do not echo the matched text.
-        return {"error": "The lab guide was left out of this build: it contains text the privacy check refuses. "
-                         "Fix guide/lab-guide.json in detection-homelab and rebuild."}
+        return {"error": f"{label} was left out of this build: it contains text the privacy check refuses. "
+                         f"Fix {rel} in {project} and rebuild."}
     return guide
+
+
+def collect_rag_walkthrough(root: Path) -> dict | None:
+    """detection-rag's hands-on walkthrough (guide/walkthrough.json), same schema and checks as the lab guide."""
+    return collect_guide(root, "guide/walkthrough.json", "The detection-rag walkthrough", "detection-rag")
 
 
 # ---------------------------------------------------------------- MITRE ATT&CK (static build only)
