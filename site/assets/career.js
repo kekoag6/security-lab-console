@@ -16,13 +16,15 @@
       about: "You own incidents end to end: scoping, containment decisions, the timeline and the report. You also build the lab's targets." },
     { id: "de", title: "Detection engineer", short: "Detection engineer",
       about: "You turn attacks into detections: run the technique in the lab, find the telemetry, write and test the rule." },
+    { id: "identity", title: "Identity security engineer", short: "Identity engineer",
+      about: "You defend the accounts: build a domain, attack it the three most common ways, and catch each attack in the logs. Most intrusions start with an identity." },
     { id: "hunter", title: "Threat hunter", short: "Threat hunter",
       about: "You look for what no rule caught: behaviour over indicators, blind queues, and showing others what you found." },
   ];
 
   /* Checks: hunt, write, script, sop, visit, event: from the activity log; inv: an alert in the main data
-     set has your verdict; invDs: n alerts in a data set have your verdict; labPart: every step of a homelab
-     guide part is done; caseChecks: a case with that many checklist items ticked. */
+     set has your verdict; invDs: n alerts in a data set (of the given alert types, if any) have your verdict; labPart: every step of a homelab
+     guide part is done; labSteps: those guide steps are done; caseChecks: a case with that many checklist items ticked. */
   const PROJECTS = [
     { id: "l1-queue", tier: "l1", core: true, title: "Work the held-out queue",
       ticket: "New week, new alerts. Work five alerts from the held-out set from start to finish and make your own call on each before you look at the answer.",
@@ -135,6 +137,48 @@
         { t: "Python: extract and defang indicators (w08)", href: "#/write/w08", check: { write: "w08" } }],
       skills: ["attack-mapping", "bash"] },
 
+    { id: "id-domain", tier: "identity", core: true, title: "Build the lab, part 3: an Active Directory domain",
+      ticket: "Our lab has no domain, and real companies all have one. Stand up lab-dc, create the test users and a service account, and join LAB-WIN to the domain.",
+      why: "You cannot defend Active Directory without knowing how a domain is put together: accounts, groups, joins and tickets.",
+      tasks: [
+        { t: "Homelab P12: approval and the lab-dc VM", href: "#/homelab/p12-approve", check: { labSteps: ["p12-approve", "p12-vm"] } },
+        { t: "Homelab P12: provision the domain", href: "#/homelab/p12-provision", check: { labSteps: ["p12-provision"] } },
+        { t: "Homelab P12: test users and a roastable account", href: "#/homelab/p12-users", check: { labSteps: ["p12-users"] } },
+        { t: "Homelab P12: join LAB-WIN to the domain", href: "#/homelab/p12-join", check: { labSteps: ["p12-join"] } },
+        { t: "Read a logon event (4624)", href: "#/scripts/win-4624", check: { script: "win-4624" } }],
+      skills: ["active-directory", "kerberos", "virtualization", "windows-logging"] },
+    { id: "id-spray", tier: "identity", core: true, title: "EX04: a password spray against your domain",
+      ticket: "You have triaged sprays from the cloud logs. Now run one against your own domain, find it on the domain controller, and make the calls on the newest spray alerts.",
+      why: "Spraying is the most common way in. Seeing it from both sides, cloud sign-ins and the domain controller, is what makes the detection solid.",
+      tasks: [
+        { t: "Read: a failed logon and an admin logon (4625, 4672)", href: "#/scripts/win-4625", check: { script: "win-4625" } },
+        { t: "Make your call on 3 password-spray alerts from held-out set 4", href: "#/career", check: { invDs: { ds: "data/heldout4", n: 3, types: ["password_spray"] } } },
+        { t: "Homelab P12: run EX04, find it, report it", href: "#/homelab/p12-ex04", check: { labSteps: ["p12-ex04"] } }],
+      skills: ["identity-detection", "siem", "triage", "incident-reporting"] },
+    { id: "id-kerberoast", tier: "identity", core: true, title: "EX05: Kerberoasting",
+      ticket: "Any domain user can ask for a service ticket and crack it offline. Roast the service account in the lab, then show me the burst of RC4 tickets that gives it away.",
+      why: "Kerberoasting needs no admin rights and makes almost no noise, so it is a favourite. The tell is in the ticket requests.",
+      tasks: [
+        { t: "Read: Kerberoasting in the domain controller's log (4768, 4769)", href: "#/scripts/win-kerberoast", check: { script: "win-kerberoast" } },
+        { t: "Python: RC4 tickets in a burst (win02)", href: "#/write/win02", check: { write: "win02" } },
+        { t: "Homelab P12: run EX05, find it, report it", href: "#/homelab/p12-ex05", check: { labSteps: ["p12-ex05"] } }],
+      skills: ["kerberos", "identity-detection", "python", "incident-reporting"] },
+    { id: "id-admin", tier: "identity", core: true, title: "EX06: a rogue domain admin",
+      ticket: "An attacker with a foothold adds their own account to Domain Admins. Do it in the lab, find the account change in the logs, and write the detection report.",
+      why: "A new admin account is how attackers keep access. It must never go unnoticed.",
+      tasks: [
+        { t: "Read: a new account, made an administrator (4720, 4732)", href: "#/scripts/win-newadmin", check: { script: "win-newadmin" } },
+        { t: "Find the account change in the Windows log browser", href: "#/winlogs", check: { visit: "winlogs" } },
+        { t: "Homelab P12: run EX06, find it, report it", href: "#/homelab/p12-ex06", check: { labSteps: ["p12-ex06"] } }],
+      skills: ["active-directory", "identity-detection", "windows-logging", "incident-reporting"] },
+    { id: "id-signins", tier: "identity", core: false, title: "Identity queue: risky sign-ins",
+      ticket: "The sign-in alerts on held-out set 5 need an owner. Work four of them and note which signal settled each one.",
+      why: "Cloud sign-ins are the other half of identity: new addresses, scripted clients and travel that cannot happen.",
+      tasks: [
+        { t: "Make your call on 4 sign-in alerts from held-out set 5", href: "#/career", check: { invDs: { ds: "data/heldout5", n: 4, types: ["anomalous_signin"] } } },
+        { t: "Hunt h04: spot MFA fatigue", href: "#/hunt/h04", check: { hunt: "h04" } }],
+      skills: ["triage", "identity-detection"] },
+
     { id: "th-behaviour", tier: "hunter", core: true, title: "Hunt without indicators",
       ticket: "Assume the lists are stale. Find what is wrong in the logs by behaviour alone.",
       why: "Indicators expire in days; behaviour lasts.",
@@ -162,7 +206,9 @@
   const DRILLS = [["hunt", "h01"], ["hunt", "h02"], ["hunt", "h03"], ["write", "w01"], ["hunt", "h08"], ["write", "b01"], ["hunt", "h12"],
     ["write", "w06"], ["hunt", "h13"], ["write", "w05"], ["hunt", "h09"], ["write", "w02"], ["hunt", "h10"], ["write", "w04"], ["hunt", "h11"],
     ["write", "w03"], ["write", "w09"], ["hunt", "h07"], ["write", "w07"], ["hunt", "h14"], ["write", "w08"], ["write", "b02"]];
-  const QUEUE_DS = { onboarding: ["data", "data/heldout"], l1: ["data/heldout", "data"], l2: ["data/heldout2", "data/heldout"], de: ["data/heldout3", "data/heldout2"], hunter: ["data/heldout3", "data/heldout2"] };
+  const QUEUE_DS = { onboarding: ["data", "data/heldout"], l1: ["data/heldout", "data"], l2: ["data/heldout2", "data/heldout"], de: ["data/heldout3", "data/heldout2"], identity: ["data/heldout4", "data/heldout5"], hunter: ["data/heldout3", "data/heldout2"] };
+  /* Alert types a level's shift queue draws first (a level not listed takes any type). */
+  const QUEUE_TYPES = { identity: ["password_spray", "anomalous_signin"] };
 
   /* Skills the console itself trains, alongside the homelab guide's own skill list. */
   const CONSOLE_SKILLS = {
@@ -170,7 +216,7 @@
     python: { name: "Python scripting", why: "Automating log questions is expected from L1 upwards." },
   };
 
-  window.SLC_CAREER = { TIERS, PROJECTS, DRILLS, QUEUE_DS, CONSOLE_SKILLS };
+  window.SLC_CAREER = { TIERS, PROJECTS, DRILLS, QUEUE_DS, QUEUE_TYPES, CONSOLE_SKILLS };
 
   window.SLC_EXTS = (window.SLC_EXTS || []).concat(function (api) {
     const { h, term, chip, state, render } = api;
@@ -202,6 +248,8 @@
       return Object.values(by);
     }
     const labApi = ext.lab || { steps: () => [], isDone: () => false };
+    const alertType = (ds, id) => (((state.snap.triage.datasets[ds] || {}).alerts || {})[id] || {}).AlertType;
+    const stepDone = (sid) => { const st = labApi.steps().find((s) => s.id === sid); return !!st && labApi.isDone(st); };
     const partDone = (pid) => { const st = labApi.steps().filter((s) => s.part.id === pid); return st.length > 0 && st.every(labApi.isDone); };
     function check(c) {
       const ev = events(); const hunts = ls.get("slc-hunt-done", []);
@@ -212,9 +260,10 @@
       if (c.visit) return !!ev["visit:" + c.visit];
       if (c.event) return !!ev[c.event];
       if (c.inv) return verdicts().some((v) => v.ds === "data" && v.alert === c.inv);
-      if (c.invDs) return verdicts().filter((v) => v.ds === c.invDs.ds).length >= c.invDs.n;
+      if (c.invDs) return verdicts().filter((v) => v.ds === c.invDs.ds && (!c.invDs.types || c.invDs.types.includes(alertType(v.ds, v.alert)))).length >= c.invDs.n;
       if (c.labPart) return partDone(c.labPart);
       if (c.labParts) return c.labParts.every(partDone);
+      if (c.labSteps) return c.labSteps.every(stepDone);
       if (c.caseChecks) return [].concat(Object.values((ext.allCases && ext.allCases()) || {})).some((cs) => Object.values(cs.checks || {}).reduce((n, a) => n + a.filter(Boolean).length, 0) >= c.caseChecks);
       return false;
     }
@@ -245,8 +294,12 @@
       if (s.shifts[d]) return s.shifts[d];
       const seen = new Set(verdicts().map((v) => v.ds + "/" + v.alert));
       const queue = [];
-      for (const dsName of QUEUE_DS[TIERS[ti].id]) { const r = queueRun(dsName); if (!r) continue;
-        for (const a of r.alerts) { if (queue.length >= 2) break; if (!seen.has(dsName + "/" + a.alert_id)) queue.push({ run: r.run_id, ds: dsName, alert: a.alert_id }); }
+      const types = QUEUE_TYPES[TIERS[ti].id];
+      for (const pass of types ? [types, null] : [null]) { // the level's own alert types first, then anything
+        for (const dsName of QUEUE_DS[TIERS[ti].id]) { const r = queueRun(dsName); if (!r) continue;
+          for (const a of r.alerts) { if (queue.length >= 2) break; const key = dsName + "/" + a.alert_id;
+            if (!seen.has(key) && !queue.some((q) => q.ds + "/" + q.alert === key) && (!pass || pass.includes(a.alert_type))) queue.push({ run: r.run_id, ds: dsName, alert: a.alert_id }); }
+          if (queue.length >= 2) break; }
         if (queue.length >= 2) break; }
       const drill = DRILLS.find(([k, id]) => !check({ [k]: id })) || null;
       const project = PROJECTS.find((p) => p.tier === TIERS[Math.max(1, ti)].id && !projectProgress(p).complete) || null;
