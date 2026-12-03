@@ -183,6 +183,13 @@ SecurityAlert
     approved_oauth_consent: "The consent was to an app on the approved list. Normal business, and evidence against a malicious-consent story.",
     suspicious_inbox_rule: "A new inbox rule forwards mail outside the company, deletes messages or hides them in an obscure folder: an attacker reading mail quietly and hiding replies.",
     mass_outbound_email: "The account sent many messages to many outside recipients in a short time. A taken-over mailbox is often used for the next wave of phishing.",
+    distributed_spray_pattern: "A password spray split across several addresses in one /24: many accounts, a few tries each, so no single address looks busy. Accounts that already sign in from that range, and the corporate VPN, are left out of the count.",
+    proxy_execution: "A trusted Windows or .NET program (msbuild, installutil, regasm, regsvcs, cmstp) ran code from a user-writable folder. Signed system binaries are used as a proxy so the attacker's code runs under a name that looks normal.",
+    dns_tunnel_cmdline: "A command line ran DNS TXT lookups for names with long encoded labels. That is DNS tunnelling started by hand or by a script on the host, seen in the process log rather than the DNS log.",
+    recurring_job: "The flagged command has run the same way (numbers aside) on this host on seven or more earlier days. That is strong benign context, such as a scheduled admin job; with strong malicious evidence too, it is a conflict for a person to settle, not an automatic containment.",
+    lolbin_network_connection: "A built-in Windows tool that rarely needs the network (rundll32, regsvr32 or mshta) made outbound connections. Attackers use these tools to download payloads or reach a command server.",
+    internal_sender_new_signin: "The email came from inside the company, but the sending account had signed in from a new address (not the VPN) shortly before. A taken-over internal mailbox makes a lure far more believable.",
+    internal_lure_after_new_signin: "Soon after a sign-in from a new address, the account mailed links or attachments to many colleagues. That is an account takeover being used for internal phishing.",
   },
 
   actions: {
