@@ -1085,3 +1085,25 @@ pre.winraw { max-height: 560px; overflow: auto; font-size: 12px; }
 .idhead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .idnum { font-size: 20px; font-weight: 700; }
 .idfields .mono { font-size: 12px; }
+
+/* Prove it in 30 seconds (proof.js) */
+.proof-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 14px; margin-top: 16px; }
+.proof-card { padding: 18px 20px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.proof-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.proof-head h2 { font-size: 19px; margin-right: auto; }
+.proof-card h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin-top: 4px; }
+.proof-control { font-size: 14.5px; }
+.proof-ev { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.proof-ev li.ok { color: var(--benign); }
+.proof-ev li.bad { color: var(--tp); }
+.proof-run { display: grid; gap: 8px; justify-items: start; }
+.proof-show { font-size: 13.5px; overflow-wrap: anywhere; }
+.proof-card .cmdbox pre { margin: 0; padding: 8px 10px; background: var(--paper-2); border-radius: var(--r); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.proof-not, .proof-maps { margin: 0; padding-left: 18px; font-size: 13.5px; display: grid; gap: 4px; }
+.proof-maps .b { font-weight: 700; }
+/* Cases: evidence preservation */
+.preserve { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--rule-2); display: grid; gap: 6px; }
+.preserve h3 { font-size: 15px; }
+.preserved { margin: 0; padding-left: 18px; font-size: 12px; overflow-wrap: anywhere; }
+/* timeline entries can carry a file name and a SHA-256: let them wrap instead of widening the page */
+ol.timeline li > * { min-width: 0; overflow-wrap: anywhere; }

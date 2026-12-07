@@ -102,6 +102,7 @@ SECURITY_MODULES = [
     ("tests.test_security_poisoning", "RAG poisoning"),
     ("tests.test_security_exfil", "Data exfiltration"),
     ("tests.test_access_control", "Access control"),
+    ("tests.test_need_to_know_and_audit", "Need-to-know and audit log"),
 ]
 
 
@@ -114,14 +115,24 @@ def run_tests(root: str) -> int:
     root_path = Path(root).resolve()
     sys.path.insert(0, str(root_path))
     outcomes: dict[str, str] = {}
+    details: dict[str, str] = {}
 
     class Recorder(unittest.TextTestResult):
         def addSuccess(self, test): super().addSuccess(test); outcomes[test.id()] = "pass"
-        def addFailure(self, test, err): super().addFailure(test, err); outcomes[test.id()] = "fail"
-        def addError(self, test, err): super().addError(test, err); outcomes[test.id()] = "error"
+        def addFailure(self, test, err): super().addFailure(test, err); outcomes[test.id()] = "fail"; details.setdefault(test.id(), f"{err[0].__name__}: {str(err[1]).splitlines()[0][:160] if str(err[1]) else ''}")
+        def addError(self, test, err): super().addError(test, err); outcomes[test.id()] = "error"; details.setdefault(test.id(), f"{err[0].__name__}: {str(err[1]).splitlines()[0][:160] if str(err[1]) else ''}")
         def addSkip(self, test, reason): super().addSkip(test, reason); outcomes[test.id()] = "skipped"
         def addExpectedFailure(self, test, err): super().addExpectedFailure(test, err); outcomes[test.id()] = "expected failure"
         def addUnexpectedSuccess(self, test): super().addUnexpectedSuccess(test); outcomes[test.id()] = "unexpected success"
+        def addSubTest(self, test, subtest, err):
+            # A failing subTest never reaches addFailure/addError for the test itself; record it, or the
+            # test would show as "not run" and hide the failure.
+            super().addSubTest(test, subtest, err)
+            if err is not None:
+                bad = "fail" if issubclass(err[0], test.failureException) else "error"
+                if outcomes.get(test.id()) != "fail":
+                    outcomes[test.id()] = bad
+                details.setdefault(test.id(), f"{err[0].__name__}: {str(err[1]).splitlines()[0][:160] if str(err[1]) else ''}")
 
     groups = []
     loader = unittest.TestLoader()
@@ -141,7 +152,8 @@ def run_tests(root: str) -> int:
             tests.append({"id": test.id(), "name": test._testMethodName, "class": cls.__name__,
                           "class_doc": inspect.cleandoc(cls.__doc__ or ""),
                           "doc": inspect.cleandoc(getattr(method, "__doc__", "") or ""),
-                          "outcome": outcomes.get(test.id(), "not run")})
+                          "outcome": outcomes.get(test.id(), "not run"),
+                          **({"detail": details[test.id()]} if test.id() in details else {})})
         groups.append({"module": mod_name, "label": label,
                        "doc": inspect.cleandoc((mod.__doc__ if mod else "") or ""), "tests": tests})
     json.dump({"groups": groups}, sys.stdout)

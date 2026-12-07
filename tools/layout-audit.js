@@ -13,7 +13,7 @@
    folded <details> are opened first so their content is checked too. */
 async function slcAudit(pages) {
   const R = "run-20261202T190336279401Z-baseline";
-  pages = pages || ["shift", "sops/SOP-05", "overview", "triage", `triage/${R}/E04`, `investigate/${R}/A01/4`, "cases", "hunt/h05",
+  pages = pages || ["shift", "sops/SOP-05", "overview", "triage", `triage/${R}/E04`, `investigate/${R}/A01/4`, "cases", "hunt/h05", "hunt/h15", "hunt/h16", "hunt/h18", "proof",
     "rag", "coverage", "homelab", "network", "toolbox", "scripts", "scripts/cradle", "scripts/sigma-ex01", "scripts/kql-ex01",
     "scripts/wazuh-setup", "write", "write/w02", "write/w05", "write/w08", "write/w09", "write/b01", "write/win03", "scripts/win-4625", "scripts/sysmon-implant", "winlogs", "write/pk01", "packets", "packets/handshake", "packets/dns", "packets/tls", "packets/download", "packets/beacon", "packets/scan", "learn"];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

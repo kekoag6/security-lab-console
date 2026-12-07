@@ -870,10 +870,10 @@
     if (st.error || !st.groups) return h("section", { class: "section" }, h("header", null, h("h2", null, "Security tests")), h("p", { class: "empty" }, st.error ? `Could not run: ${st.error}` : "Not run in this snapshot."));
     const OUT = { pass: "ok", "expected failure": "warn", fail: "bad", error: "bad", skipped: "neutral", "unexpected success": "warn", "not run": "neutral" };
     const groupBars = C.stacked(st.groups.map((g) => ({ label: g.label, parts: ["pass", "expected failure", "fail", "error", "skipped"].map((o) => ({ key: o, value: g.tests.filter((t) => t.outcome === o).length, cls: o === "pass" ? "c-benign" : o === "expected failure" ? "c-esc" : o === "skipped" ? "c-muted" : "c-tp" })) })),
-      [{ key: "pass", label: "pass", cls: "c-benign" }, { key: "expected failure", label: "known gap", cls: "c-esc" }, { key: "fail", label: "fail", cls: "c-tp" }, { key: "skipped", label: "skipped", cls: "c-muted" }], { label: "Security test outcomes by area", labelWidth: 150 });
+      [{ key: "pass", label: "pass", cls: "c-benign" }, { key: "expected failure", label: "known gap", cls: "c-esc" }, { key: "fail", label: "fail", cls: "c-tp" }, { key: "error", label: "error", cls: "c-tp" }, { key: "skipped", label: "skipped", cls: "c-muted" }], { label: "Security test outcomes by area", labelWidth: 190 });
     return h("section", { class: "section" },
       h("header", null, h("h2", null, "Security tests and what each proves"),
-        h("p", null, "detection-rag's own injection, poisoning, exfiltration and access-control tests, run when this snapshot was built (", (st.ran_at || "").replace("T", " ").replace("Z", " UTC"), "). They run against an ", term("obedient-model", "obedient model stub"), ", and most defences have a ", term("counterfactual", "counterfactual"), " twin that shows the attack lands when the defence is off.")),
+        h("p", null, "detection-rag's own injection, poisoning, exfiltration, access-control and audit-log tests, run when this snapshot was built (", (st.ran_at || "").replace("T", " ").replace("Z", " UTC"), "). They run against an ", term("obedient-model", "obedient model stub"), ", and most defences have a ", term("counterfactual", "counterfactual"), " twin that shows the attack lands when the defence is off.")),
       h("div", { class: "cards" }, card({ title: "Outcomes by area", term: "expected-failure", body: groupBars, wide: true,
         howto: h("p", null, "Green passes. The amber \"known gap\" is an expected failure: a paraphrased poisoning note that a pattern scanner cannot catch. It stays visible on purpose; only the trust scope stops it.") })),
       st.groups.map((g) => h("details", { class: "panel tgroup", open: g.label === "Prompt injection" },
@@ -881,7 +881,8 @@
         g.doc ? h("p", { class: "tg-doc" }, g.doc) : null,
         h("ul", { class: "tests" }, g.tests.map((t) => h("li", null,
           chip(OUT[t.outcome] || "neutral", t.outcome === "expected failure" ? "known gap" : t.outcome, t.outcome === "expected failure" ? "expected-failure" : null),
-          h("div", null, h("div", { class: "t-name" }, humanize(t.name)), h("div", { class: "t-doc" }, t.doc || t.class_doc || "No docstring; the name says what it checks."))))))));
+          h("div", null, h("div", { class: "t-name" }, humanize(t.name)), h("div", { class: "t-doc" }, t.doc || t.class_doc || "No docstring; the name says what it checks."),
+            t.detail ? h("div", { class: "t-doc faint" }, "In the build's probe: ", h("span", { class: "mono" }, t.detail)) : null)))))));
   }
 
   // ------------------------------------------------------------ ATT&CK coverage
@@ -1203,7 +1204,7 @@
   }
 
   // ------------------------------------------------------------ routing and boot
-  const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "ragwalk", "network", "packets", "toolbox", "sops", "scripts", "write", "winlogs", "learn", "career"];
+  const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "proof", "homelab", "ragwalk", "network", "packets", "toolbox", "sops", "scripts", "write", "winlogs", "learn", "career"];
   function parseHash() {
     const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     state.page = PAGES.includes(parts[0]) ? parts[0] : "overview";
@@ -1234,7 +1235,7 @@
       app.replaceChildren(h("div", { class: "panel placeholder" }, h("h1", null, "No snapshot"), h("p", null, "Build one with `python3 -m console.build`, or start live mode with `python3 -m console.serve`.")));
       return;
     }
-    const views = { scripts: EXT.scripts, write: EXT.write, winlogs: EXT.winlogs, career: EXT.career, shift: EXT.shift, sops: EXT.sops, hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, packets: EXT.packets, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, homelab: EXT.homelab || renderHomelab, ragwalk: EXT.ragwalk, learn: renderLearn, overview: renderOverview };
+    const views = { scripts: EXT.scripts, write: EXT.write, winlogs: EXT.winlogs, career: EXT.career, shift: EXT.shift, sops: EXT.sops, hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, packets: EXT.packets, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, proof: EXT.proof, homelab: EXT.homelab || renderHomelab, ragwalk: EXT.ragwalk, learn: renderLearn, overview: renderOverview };
     const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : state.page === "hunt" ? "hunt/" + state.huntId : state.page === "cases" ? "case/" + state.caseId : state.page === "scripts" ? "script/" + state.scriptId : state.page === "write" ? "write/" + state.writeId : state.page === "homelab" ? "lab/" + state.labStep : state.page === "ragwalk" ? "ragwalk/" + state.ragStep : state.page === "packets" ? "packets/" + state.packetCap : null;
     const keepY = lastPage === state.page && invKey === lastInvKey ? window.scrollY : 0;
     app.replaceChildren(views[state.page]());
@@ -1251,11 +1252,13 @@
     if (EXT.renderCoach) EXT.renderCoach();
   }
   let tablesPromise = null;
+  // The console's own synthetic identity and cloud data set (cloudlab.js) joins the triage-agents tables.
+  function withCloud(t) { const c = window.SLC_CLOUD; if (c && t && t.datasets && !t.datasets[c.name]) t.datasets[c.name] = c.tables; return t; }
   function loadTables() {
-    if (window.LAB_TABLES) return Promise.resolve(window.LAB_TABLES);
+    if (window.LAB_TABLES) return Promise.resolve(withCloud(window.LAB_TABLES));
     if (!tablesPromise) tablesPromise = new Promise((resolve, reject) => {
       const sc = document.createElement("script"); sc.src = "data/tables.js";
-      sc.onload = () => window.LAB_TABLES ? resolve(window.LAB_TABLES) : reject(new Error("tables.js loaded but empty"));
+      sc.onload = () => window.LAB_TABLES ? resolve(withCloud(window.LAB_TABLES)) : reject(new Error("tables.js loaded but empty"));
       sc.onerror = () => { tablesPromise = null; reject(new Error("data/tables.js is missing: run python3 -m console.build")); };
       document.head.append(sc);
     });

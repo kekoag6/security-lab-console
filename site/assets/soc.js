@@ -3,6 +3,21 @@
    Everything runs in the browser over the bundled synthetic tables; nothing is executed on a server. */
 (function () {
   "use strict";
+  /* Evidence preservation: the full rows behind the timeline's row IDs, saved as one JSON file whose
+     SHA-256 goes into the case. Pure function, so the tests can rebuild the file byte for byte. */
+  function evidenceBundle(c, datasets, exportedAt) {
+    const ids = [...new Set((c.timeline || []).map((e) => e.rowId).filter(Boolean))].sort();
+    const rows = [], missing = [];
+    for (const rid of ids) {
+      let found = null;
+      for (const [ds, tables] of Object.entries(datasets || {})) { for (const [table, rs] of Object.entries(tables)) { const r = rs.find((x) => x.RowId === rid); if (r) { found = { dataset: ds, table, row: r }; break; } } if (found) break; }
+      if (found) rows.push(found); else missing.push(rid);
+    }
+    const text = JSON.stringify({ case: c.id, title: c.title, exported_at: exportedAt, note: "Synthetic lab data from security-lab-console. Rows are copied whole from the bundled tables.", row_ids: ids, missing, rows }, null, 2) + "\n";
+    return { ids, rows, missing, text };
+  }
+  window.SLC_EVIDENCE = { evidenceBundle };
+
   window.SLC_EXT = function (api) {
     const { h, term, info, chip, card, dataTable, state, render, loadTables, C } = api;
     const ev = (n) => (api.logEvent || (() => {}))(n);
@@ -31,7 +46,7 @@
       try { HS.result = K.run(HS.query, db(HS.ds)); HS.error = null; ev("hunt:ran"); }
       catch (e) { HS.result = null; HS.error = e instanceof K.KQLError ? e : new K.KQLError("Unexpected problem: " + e.message, 0); }
       const ex = currentExercise();
-      if (ex && HS.result && HS.ds === "data") {
+      if (ex && HS.result && HS.ds === exDs(ex)) {
         const cells = new Set(HS.result.rows.flatMap((r) => HS.result.columns.flatMap((c) => Array.isArray(r[c]) ? r[c].map(String) : [K.str(r[c])])));
         const ok = ex.expect.every((e) => cells.has(e)) && HS.result.rows.length <= ex.maxRows && HS.result.rows.length > 0;
         HS.solved = ok ? ex.id : null;
@@ -40,12 +55,16 @@
       render();
     }
     function currentExercise() { return (window.HUNTS || []).find((x) => x.id === state.huntId) || null; }
+    // Each exercise names the data set its answer lives in ("data" unless it says otherwise).
+    const exDs = (ex) => (ex && ex.ds) || "data";
 
     function renderHunt() {
       if (!window.LAB_TABLES) return needTables("Hunt");
+      const ex = currentExercise();
+      if (ex && HS.exFor !== ex.id) { HS.exFor = ex.id; if (window.LAB_TABLES.datasets[exDs(ex)]) HS.ds = exDs(ex); }
+      if (!window.LAB_TABLES.datasets[HS.ds]) HS.ds = "data";
       const D = db(HS.ds);
       const done = new Set(LS.get("slc-hunt-done", []));
-      const ex = currentExercise();
       const editor = h("textarea", { class: "kql-editor", spellcheck: "false", autocapitalize: "off", autocomplete: "off", "aria-label": "KQL query", rows: "8",
         oninput: (e) => { HS.query = e.target.value; },
         onkeydown: (e) => {
@@ -71,7 +90,8 @@
         h("div", { class: "ex-body" },
           h("p", { class: "ex-goal" }, ex.goal),
           h("p", { class: "faint" }, "Ideas: ", ex.terms.map((t) => [term(t), " "])),
-          HS.ds !== "data" ? h("p", { class: "warnbox" }, "Exercises are checked against the \"data\" set. Switch the data set back to check your answer.") : null,
+          HS.ds !== exDs(ex) ? h("p", { class: "warnbox" }, `This exercise is checked against the "${exDs(ex)}" set. Switch the data set to it to check your answer.`) : null,
+          ex.ds ? h("p", { class: "faint" }, "Data set: ", h("span", { class: "mono" }, ex.ds), ". ", (window.SLC_CLOUD && ex.ds === window.SLC_CLOUD.name) ? window.SLC_CLOUD.notice : "") : null,
           ex.hints.slice(0, HS.hints).map((t, i) => h("p", { class: "hint" }, h("b", null, `Hint ${i + 1}: `), t)),
           h("div", { class: "seg" },
             HS.hints < ex.hints.length ? h("button", { type: "button", class: "filter", onclick: () => { HS.hints++; render(); } }, "Show a hint") : null,
@@ -100,7 +120,7 @@
         h("section", { class: "section" },
           h("header", null, h("h2", null, `Hunting exercises (${done.size}/${window.HUNTS.length} solved)`), h("p", null, "Start at the top. Each one names the ideas it uses; hover them for the explanation.")),
           h("ol", { class: "exlist2" }, window.HUNTS.map((x) => h("li", null, h("a", { class: "panel exitem" + (done.has(x.id) ? " done" : "") + (state.huntId === x.id ? " current" : ""), href: "#/hunt/" + x.id, onclick: () => { HS.hints = 0; HS.solved = null; HS.result = null; } },
-            h("span", { class: "mono faint" }, x.id), chip(x.level === "basics" ? "neutral" : "accent", x.level), done.has(x.id) ? chip("ok", "solved") : null,
+            h("span", { class: "mono faint" }, x.id), chip(x.level === "basics" ? "neutral" : "accent", x.level), x.ds ? h("span", { class: "mono faint" }, x.ds) : null, done.has(x.id) ? chip("ok", "solved") : null,
             h("b", null, x.title), h("span", { class: "faint" }, x.goal)))))),
         h("section", { class: "section" }, h("header", null, h("h2", null, "KQL in one screen")), kqlCheatSheet()));
     }
@@ -153,7 +173,9 @@
       { key: "detect", name: "Detection and analysis", term: "triage", why: "Decide whether it is real, what it touched, and how bad it is. Most of the analyst's time goes here.",
         items: ["Confirmed the alert is real, not a false positive", "Identified affected users, hosts and accounts", "Built a timeline from the logs", "Set severity and scope", "Recorded the indicators of compromise"] },
       { key: "contain", name: "Containment", term: "containment", why: "Stop it spreading, while keeping the evidence and the business running.",
-        items: ["Chose short-term containment (sign out, isolate, block)", "Preserved evidence before changing anything", "Got approval for disruptive actions"] },
+        items: ["Chose short-term containment (sign out, isolate, block)", "Preserved evidence before changing anything", "Got approval for disruptive actions",
+          "Exported the sign-in and audit logs for every affected account, app and source address, with a SHA-256 of the export, before any password reset, credential removal or rule deletion"],
+        help: { 3: { text: "Find the rows (Hunt h19), add their row IDs to the timeline, then press Preserve evidence.", href: "#/hunt/h19" } } },
       { key: "eradicate", name: "Eradication", term: "persistence", why: "Remove every foothold, not just the one you found first.",
         items: ["Removed the attacker's access (passwords, tokens, sessions)", "Removed malicious files, rules, tasks or services", "Hunted for the same indicators elsewhere"] },
       { key: "recover", name: "Recovery", term: "endpoint", why: "Bring systems back carefully and watch for the attacker returning.",
@@ -251,6 +273,7 @@
             h("label", { class: "field" }, h("span", null, "Severity ", info("severity")), sel("severity", ["low", "medium", "high"])),
             h("label", { class: "field" }, "Status", sel("status", ["open", "contained", "closed"])),
             h("button", { type: "button", class: "btn primary", onclick: () => { ev("case:exported"); download(`${c.id}-incident-report.md`, caseMarkdown(getCase(id)), "text/markdown"); } }, "Export report"),
+            h("button", { type: "button", class: "btn small", onclick: () => preserveEvidence(id) }, "Preserve evidence"),
             h("button", { type: "button", class: "btn small reject", onclick: () => { if (confirm(`Delete ${c.id}? This cannot be undone.`)) { saveCases(allCases().filter((x) => x.id !== id)); location.hash = "#/cases"; } } }, "Delete"))),
         h("ol", { class: "phasebar", "aria-label": "Incident-response phases" }, PHASES.map((p, i) => { const arr = checks[p.key] || []; const n = arr.filter(Boolean).length;
           return h("li", null, h("button", { type: "button", class: "phasebtn" + (p.key === phase.key ? " current" : "") + (n === p.items.length ? " done" : ""), "aria-current": p.key === phase.key ? "step" : null,
@@ -259,7 +282,9 @@
           h("section", { class: "panel" },
             h("div", { class: "blockhead" }, h("h3", null, phase.name, " ", info(phase.term)), h("p", null, phase.why)),
             h("ul", { class: "checks case-checks" }, phase.items.map((it, i) => h("li", null, h("label", null,
-              h("input", { type: "checkbox", checked: !!(checks[phase.key] || [])[i], onchange: (e) => { const arr = (getCase(id).checks || {})[phase.key] || []; arr[i] = e.target.checked; updateCase(id, { checks: { ...getCase(id).checks, [phase.key]: arr } }); render(); } }), " ", it)))),
+              h("input", { type: "checkbox", checked: !!(checks[phase.key] || [])[i], onchange: (e) => { const arr = (getCase(id).checks || {})[phase.key] || []; arr[i] = e.target.checked; updateCase(id, { checks: { ...getCase(id).checks, [phase.key]: arr } }); render(); } }), " ", it),
+              phase.help && phase.help[i] ? h("p", { class: "help" }, phase.help[i].text, " ", h("a", { href: phase.help[i].href }, "Open the hunt")) : null))),
+            preservePanel(c),
             h("div", { class: "case-fields" },
               field("Summary", "summary", 3, "One paragraph a manager could read."),
               field("Indicators of compromise", "iocs", 4, "One per line: IPs, domains, hashes, accounts. Check them in the Toolbox."),
@@ -277,6 +302,33 @@
               h("a", { href: `#/triage/${encodeURIComponent(al.run)}/${encodeURIComponent(al.alertId)}` }, "triage"))))) : null)));
     }
 
+    async function sha256Hex(text) {
+      if (!(window.crypto && crypto.subtle)) return null; // file:// in some browsers: the export still happens, without a hash
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    async function preserveEvidence(id) {
+      await loadTables().catch(() => {});
+      const c = getCase(id); const at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+      const b = evidenceBundle(c, window.LAB_TABLES ? window.LAB_TABLES.datasets : {}, at);
+      if (!b.rows.length) { alert("Add log row IDs to the timeline first (for example from Hunt h19); Preserve evidence saves the full rows behind them."); return; }
+      const file = `${c.id}-evidence-${at.replace(/[:]/g, "")}.json`;
+      const hash = await sha256Hex(b.text);
+      download(file, b.text, "application/json");
+      const rec = { at, file, rows: b.rows.length, missing: b.missing, sha256: hash };
+      const text = `Evidence preserved: ${b.rows.length} log rows saved to ${file}` + (hash ? `, SHA-256 ${hash}` : " (no hash: this browser blocks Web Crypto here)") + (b.missing.length ? `. Not found: ${b.missing.join(", ")}` : "");
+      const fresh = getCase(id);
+      updateCase(id, { preserved: [...(fresh.preserved || []), rec], timeline: [...(fresh.timeline || []), { id: tid(), time: at, text, source: "analyst (Preserve evidence)" }] });
+      ev("case:preserved"); render();
+    }
+    function preservePanel(c) {
+      const ids = [...new Set((c.timeline || []).map((e) => e.rowId).filter(Boolean))];
+      return h("div", { class: "preserve" },
+        h("h3", null, "Preserve evidence ", info("evidence-preservation")),
+        h("p", { class: "faint" }, ids.length ? `${ids.length} log row${ids.length === 1 ? "" : "s"} in the timeline. Preserve evidence saves them whole, as JSON, and writes the file's SHA-256 into this case.` : "No log rows in the timeline yet. Add row IDs (Hunt h19 lists the ones for the lab/cloud story), then preserve them."),
+        (c.preserved || []).length ? h("ul", { class: "mono preserved" }, c.preserved.map((p) => h("li", null, `${p.at}  ${p.rows} rows  ${p.sha256 ? p.sha256.slice(0, 16) + "…" : "no hash"}`))) : null);
+    }
+
     function caseMarkdown(c) {
       const tl = (c.timeline || []).slice().sort(byTime);
       const lines = [
@@ -290,6 +342,7 @@
         "## Indicators of compromise", "", "```", (c.iocs || "").trim(), "```", "",
         "## Response checklist (NIST incident-response lifecycle)", "",
         ...PHASES.flatMap((p) => [`### ${p.name}`, ...p.items.map((it, i) => `- [${((c.checks || {})[p.key] || [])[i] ? "x" : " "}] ${it}`), ""]),
+        "## Evidence preserved", "", ...((c.preserved || []).length ? ["| Saved (UTC) | File | Rows | SHA-256 |", "|---|---|---|---|", ...c.preserved.map((p) => `| ${p.at} | ${p.file} | ${p.rows} | ${p.sha256 || "not computed"} |`)] : ["_Nothing preserved yet._"]), "",
         "## Analyst notes", "", c.notes || "_None._", "",
       ];
       return lines.join("\n");
