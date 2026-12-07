@@ -8,7 +8,7 @@ for (const f of ["assets/kql.js", "assets/hunts.js", "assets/mentor.js", "assets
 const { KQL, HUNTS, SLC_MENTOR_DATA: M, LAB_TABLES, SNAPSHOT } = ctx.window;
 const db = KQL.load(LAB_TABLES.datasets["data"]);
 const fails = [];
-const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "ragwalk", "network", "packets", "toolbox", "sops", "scripts", "write", "winlogs", "learn", "career"];
+const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "ragwalk", "network", "packets", "toolbox", "sops", "scripts", "write", "winlogs", "learn", "career", "brief"];
 const LESSONS = ctx.window.SLC_SCRIPT_LESSONS;
 const alerts = SNAPSHOT.triage.datasets.data.alerts;
 const runIds = new Set(SNAPSHOT.triage.runs.map((r) => r.run_id));

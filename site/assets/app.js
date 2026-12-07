@@ -1204,7 +1204,7 @@
   }
 
   // ------------------------------------------------------------ routing and boot
-  const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "proof", "homelab", "ragwalk", "network", "packets", "toolbox", "sops", "scripts", "write", "winlogs", "learn", "career"];
+  const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "proof", "homelab", "ragwalk", "network", "packets", "toolbox", "sops", "scripts", "write", "winlogs", "learn", "career", "brief"];
   function parseHash() {
     const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     state.page = PAGES.includes(parts[0]) ? parts[0] : "overview";
@@ -1217,6 +1217,7 @@
     if (state.page === "packets") state.packetCap = parts[1] || null;
     if (state.page === "homelab") state.labStep = parts[1] || null;
     if (state.page === "ragwalk") state.ragStep = parts[1] || null;
+    if (state.page === "brief") state.briefDate = parts[1] || null;
     if (state.page === "career") state.careerView = parts[1] || null;
     if (state.page === "shift") state.shiftDay = parts[1] ? parseInt(parts[1], 10) : null;
     if (state.page === "cases") { const nid = parts[1] || null; if (nid !== state.caseId) state.casePhase = null; state.caseId = nid; }
@@ -1235,8 +1236,8 @@
       app.replaceChildren(h("div", { class: "panel placeholder" }, h("h1", null, "No snapshot"), h("p", null, "Build one with `python3 -m console.build`, or start live mode with `python3 -m console.serve`.")));
       return;
     }
-    const views = { scripts: EXT.scripts, write: EXT.write, winlogs: EXT.winlogs, career: EXT.career, shift: EXT.shift, sops: EXT.sops, hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, packets: EXT.packets, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, proof: EXT.proof, homelab: EXT.homelab || renderHomelab, ragwalk: EXT.ragwalk, learn: renderLearn, overview: renderOverview };
-    const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : state.page === "hunt" ? "hunt/" + state.huntId : state.page === "cases" ? "case/" + state.caseId : state.page === "scripts" ? "script/" + state.scriptId : state.page === "write" ? "write/" + state.writeId : state.page === "homelab" ? "lab/" + state.labStep : state.page === "ragwalk" ? "ragwalk/" + state.ragStep : state.page === "packets" ? "packets/" + state.packetCap : null;
+    const views = { scripts: EXT.scripts, write: EXT.write, winlogs: EXT.winlogs, career: EXT.career, shift: EXT.shift, sops: EXT.sops, hunt: EXT.hunt, cases: EXT.cases, toolbox: EXT.toolbox, network: EXT.network, packets: EXT.packets, investigate: renderInvestigate, triage: renderTriage, rag: renderRag, coverage: renderCoverage, proof: EXT.proof, homelab: EXT.homelab || renderHomelab, ragwalk: EXT.ragwalk, brief: EXT.brief, learn: renderLearn, overview: renderOverview };
+    const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : state.page === "hunt" ? "hunt/" + state.huntId : state.page === "cases" ? "case/" + state.caseId : state.page === "scripts" ? "script/" + state.scriptId : state.page === "write" ? "write/" + state.writeId : state.page === "homelab" ? "lab/" + state.labStep : state.page === "ragwalk" ? "ragwalk/" + state.ragStep : state.page === "brief" ? "brief/" + state.briefDate : state.page === "packets" ? "packets/" + state.packetCap : null;
     const keepY = lastPage === state.page && invKey === lastInvKey ? window.scrollY : 0;
     app.replaceChildren(views[state.page]());
     window.scrollTo(0, keepY);
