@@ -747,7 +747,7 @@
                     h("p", null, "Compare sets: the dev set (written with the documents) flatters every variant; the held-out and real-corpus sets are the honest ones.")],
             data: { head: ["Variant", "recall@1", "recall@3", "recall@5", "recall@10", "MRR@10"], rows: variants.map((v) => [v, ...[1, 3, 5, 10].map((k) => num3(set[v].overall["recall@" + k])), num3(set[v].overall["mrr@10"])]) } }),
           card({ title: "MRR@10 by variant", term: "mrr", sub: "How high the first relevant result appears, on average.",
-            body: C.bars(variants.map((v) => ({ label: v, value: set[v].overall["mrr@10"], cls: VARIANT_CLS[v] })), { max: 1, fmt: 3, label: "MRR at 10 by variant", labelWidth: 130 }),
+            body: C.bars(variants.map((v) => ({ label: v, value: set[v].overall["mrr@10"], cls: VARIANT_CLS[v] })), { max: 1, fmt: 3, label: "MRR at 10 by variant", labelWidth: 160 }),
             howto: h("p", null, "1.0 would mean the first result is always relevant. Small differences here are one or two questions; read them as direction, not significance.") }),
           card({ title: "Recall@5 by question type", term: "slice", sub: `Each cell is one slice of the ${SET_LABEL[state.ragSet]} set.`, body: sliceTable(set, variants),
             howto: h("p", null, "Rows are slices (lexical questions use the documents' own words; ", term("paraphrase", "paraphrase"), " questions avoid them). Darker is better. The paraphrase row is where keyword search struggles and where hybrid retrieval helps.") }),
@@ -765,7 +765,7 @@
   function sliceTable(set, variants) {
     const slices = [...new Set(variants.flatMap((v) => Object.keys(set[v].slices || {})))].filter((s) => s !== "poisoning_target");
     return h("div", { class: "scroll-x" }, h("table", { class: "cm heat" },
-      h("thead", null, h("tr", null, h("th", { class: "corner" }, "slice"), variants.map((v) => h("th", null, v)))),
+      h("thead", null, h("tr", null, h("th", { class: "corner" }, "slice"), variants.map((v) => h("th", null, v.split("_").flatMap((part, i) => (i ? [h("wbr"), "_" + part] : [part])))))),
       h("tbody", null, slices.map((sl) => h("tr", null, h("th", null, sl.replace(/_/g, " "), h("span", { class: "faint" }, ` n=${(set[variants[0]].slices[sl] || {}).n ?? "?"}`)),
         variants.map((v) => { const val = ((set[v].slices || {})[sl] || {})["recall@5"]; const td = h("td", { class: "cm-cell heatcell", title: `${sl}, ${v}: recall@5 ${num3(val)}` }, num3(val)); td.style.setProperty("--a", (val || 0).toFixed(2)); return td; }))))));
   }

@@ -904,12 +904,13 @@ ol.sopsteps p { font-size: 14px; margin-top: 4px; }
   .verdicts > div + div { border-left: 0; border-top: 1px solid var(--rule); }
 }
 @container (max-width: 560px) {
-  table.cm.heat { table-layout: fixed; width: 100%; border-spacing: 3px; }
+  /* fill the card when the columns fit; scroll sideways (inside .scroll-x) rather than squeeze numbers out of their cells */
+  table.cm.heat { width: max-content; min-width: 100%; border-spacing: 3px; }
   table.cm.heat th, table.cm.heat td { font-size: 11px; }
   table.cm.heat th { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
   table.cm.heat thead th:first-child, table.cm.heat tbody th { width: 30%; }
   table.cm.heat tbody th .faint { display: block; }
-  table.cm.heat .heatcell { min-width: 0; }
+  table.cm.heat .heatcell { min-width: 44px; }
   .tl-add { grid-template-columns: minmax(0, 1fr); }
 }
 

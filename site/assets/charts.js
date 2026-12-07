@@ -66,7 +66,9 @@
 
   /* Line chart. xs: [1,3,5,10]; series: [{name, values:[...], cls, dash}] ; opts: {ymin, ymax, xlabel} */
   function lines(xs, series, opts = {}) {
-    const W = opts.width || 560, H = opts.height || 260, L = 44, R = 120, T = 14, B = 34;
+    // the right margin holds the end labels: wide enough for the longest series name (about 7px per character)
+    const R = opts.right || Math.max(120, 16 + Math.max(0, ...series.map((se) => String(se.name).length)) * 7);
+    const W = opts.width || 560, H = opts.height || 260, L = 44, T = 14, B = 34;
     const ymin = opts.ymin ?? 0, ymax = opts.ymax ?? 1;
     const g = svg(W, H, opts.label || "line chart");
     const X = (i) => L + (xs.length === 1 ? 0 : i / (xs.length - 1)) * (W - L - R);
