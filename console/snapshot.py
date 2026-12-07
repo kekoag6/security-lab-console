@@ -199,7 +199,12 @@ def _dataset_name(root: Path, meta: dict) -> str:
     if not raw:
         return DEFAULT_DATASET
     p = Path(str(raw))
-    p = p if p.is_absolute() else Path(root) / p
+    if not p.is_absolute():
+        p = Path(root) / p
+        # A run started with a bare set name ("heldout9") means the set under data/.
+        alt = Path(root) / DEFAULT_DATASET / str(raw)
+        if not (p / "alerts.json").is_file() and (alt / "alerts.json").is_file():
+            p = alt
     try:
         return p.resolve().relative_to(Path(root).resolve()).as_posix()
     except (ValueError, OSError):

@@ -160,6 +160,14 @@ class DatasetAndMetaTests(unittest.TestCase):
         self.assertTrue(run["in_progress"])
         self.assertIn("(in progress)", run["label"])
 
+    def test_bare_set_name_resolves_under_data(self):
+        root = self.fake["root"]
+        (root / "data" / "heldout").mkdir(parents=True, exist_ok=True)
+        (root / "data" / "heldout" / "alerts.json").write_text("[]")
+        self.assertEqual(snapshot._dataset_name(root, {"data": "heldout"}), "data/heldout")
+        self.assertEqual(snapshot._dataset_name(root, {"data": "data/heldout"}), "data/heldout")
+        self.assertEqual(snapshot._dataset_name(root, {"data": "nosuchset"}), "nosuchset")
+
     def test_dataset_path_outside_the_project_is_not_followed(self):
         self.assertEqual(snapshot._dataset_name(self.fake["root"], {"data": "/etc"}), "unknown")
         self.assertEqual(snapshot._dataset_name(self.fake["root"], {"data": "../../etc"}), "unknown")

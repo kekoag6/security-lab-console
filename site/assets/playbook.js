@@ -190,6 +190,16 @@ SecurityAlert
     lolbin_network_connection: "A built-in Windows tool that rarely needs the network (rundll32, regsvr32 or mshta) made outbound connections. Attackers use these tools to download payloads or reach a command server.",
     internal_sender_new_signin: "The email came from inside the company, but the sending account had signed in from a new address (not the VPN) shortly before. A taken-over internal mailbox makes a lure far more believable.",
     internal_lure_after_new_signin: "Soon after a sign-in from a new address, the account mailed links or attachments to many colleagues. That is an account takeover being used for internal phishing.",
+    correct_password_from_ip: "The right password was entered for accounts that have never signed in from this address, and only MFA stopped them. Whoever is there already holds working passwords; they need resetting even though no sign-in got through.",
+    targets_recent_clickers: "Most of the accounts tried from this address had clicked a link in the last two days. The attacker is working from a list of people who fell for a lure, so the passwords likely came from that phishing page.",
+    known_pentest_source: "The address belongs to the authorised penetration testers. It is reported next to the outside-the-window warning, so a person checks with the testers instead of either side winning automatically.",
+    service_from_user_path: "A new Windows service was set up to run a program from a user-writable folder or ProgramData. Real services live in Program Files or Windows; this is malware making itself start with the machine, usually as SYSTEM.",
+    scheduled_task_tampered: "An existing scheduled task had its action replaced. Hijacking a task that already exists hides persistence behind a familiar name, where a brand-new task would stand out.",
+    dns_beacon_unusual_process: "A program other than the system DNS client sent ten or more DNS queries straight to one outside server, bypassing the company resolvers. Malware does this to reach a command server over DNS.",
+    dga_pattern: "One program looked up twenty or more long, random-looking domain names. That is a domain generation algorithm: malware trying many generated names until it finds the one its operator registered.",
+    recurring_connection_pattern: "Every program talking to this destination now has also talked to it on many earlier days. An established routine, such as an updater or agent, is benign context; a new program using the same destination gets no credit from it.",
+    clicked_app_installer_link: "The recipient clicked an ms-appinstaller link, which installs an app package straight from the web. Attackers have used this to deliver malware dressed up as a familiar app, so the click is treated as malicious.",
+    clicked_approved_sender_link: "The click stayed on the approved sender's own domain (a phishing simulation or an allow-listed bulk sender). Expected behaviour, so it is not counted as a risky click. Context only.",
   },
 
   actions: {
