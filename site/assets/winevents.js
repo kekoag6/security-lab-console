@@ -414,7 +414,7 @@
       attack: "T1558.003 Kerberoasting", noise: "very high", pairs: "4768 just before" },
     { id: 1102, ch: "Security", name: "The audit log was cleared", what: "Someone cleared the Security log. The event is written into the fresh log by the Eventlog provider, inside UserData.",
       fields: "SubjectUserName, SubjectLogonId",
-      why: "Almost never legitimate on a server. Forwarded copies in the SIEM survive; that is why logs leave the machine.", attack: "T1070.001 Clear Windows Event Logs", noise: "very low", pairs: "104 in the System log" },
+      why: "Almost never legitimate on a server. Forwarded copies in the SIEM survive; that is why logs leave the machine.", attack: "T1685.005 Clear Windows Event Logs", noise: "very low", pairs: "104 in the System log" },
     { id: 1, ch: "Sysmon", name: "Process creation", what: "A process started, with full command line, hashes, the parent, and GUIDs that link parent and child.",
       fields: "Image, CommandLine, ParentImage, ParentCommandLine, User, Hashes, ProcessGuid, ParentProcessGuid, OriginalFileName",
       why: "The single most useful endpoint event. Process trees, LOLBins and renamed tools all start here.", attack: "T1059, T1218 and many more", noise: "very high", pairs: "4688" },

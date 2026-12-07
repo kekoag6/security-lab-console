@@ -285,7 +285,7 @@ window.GLOSSARY = {
     see: ["privileged-account"] },
   "log-clearing": { t: "Log clearing", c: "threat",
     s: "Wiping a machine's event log to hide what happened. Security event 1102; 104 for other logs.",
-    l: "Clearing is itself logged, and it is almost never legitimate on a server. It only removes the local copy: events already forwarded to a SIEM survive. ATT&CK T1070.001.",
+    l: "Clearing is itself logged, and it is almost never legitimate on a server. It only removes the local copy: events already forwarded to a SIEM survive. ATT&CK T1685.005, under Defense Impairment (formerly T1070.001, which ATT&CK has since revoked).",
     see: ["siem", "windows-event-log"] },
   "ntds-dit": { t: "NTDS.dit", c: "threat",
     s: "The Active Directory database file on every domain controller. It holds every account's password hash.",

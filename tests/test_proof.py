@@ -72,8 +72,10 @@ class ProofCardTests(unittest.TestCase):
                 for ref in o.get("external_references", []) if ref.get("source_name") == "mitre-attack"}
         used = {m[1] for c in self.out["cards"] for m in c["maps"] if m[0].startswith("ATT&CK")}
         self.assertTrue({"T1110.003", "T1098.001", "T1098.003"} <= used)
-        # the IDs the new hunts and glossary terms cite
-        used |= {"T1110.003", "T1098.001", "T1098.003", "T1070", "T1572"}
+        # every technique ID the console's own teaching text cites (detection-rag's corpus is read as-is)
+        for f in ("glossary.js", "hunts.js", "winevents.js", "proof.js", "mentor.js", "scripts.js", "write.js", "playbook.js"):
+            # "formerly T…" names a revoked ID on purpose, to help readers of older material
+            used |= set(re.findall(r"(?<!formerly )\bT1\d{3}(?:\.\d{3})?\b", (SITE / "assets" / f).read_text(encoding="utf-8")))
         self.assertFalse(used - live, "ATT&CK IDs that are not live techniques in v20.1")
 
     def test_evidence_pack_markdown_has_every_section(self):
