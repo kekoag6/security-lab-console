@@ -8,7 +8,7 @@ for (const f of ["data/snapshot.js", "assets/hunts.js", "assets/mentor.js", "ass
   vm.runInContext(readFileSync(new URL(f, root), "utf8"), ctx);
 const W = ctx.window, S = W.SNAPSHOT, C = W.SLC_CAREER;
 const fails = [];
-const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "ragwalk", "network", "packets", "toolbox", "sops", "scripts", "write", "winlogs", "learn", "career"];
+const PAGES = ["overview", "shift", "triage", "investigate", "cases", "hunt", "rag", "coverage", "homelab", "ragwalk", "network", "packets", "toolbox", "sops", "scripts", "write", "winlogs", "learn", "career", "brief"];
 const g = S.homelab.guide;
 if (!g || g.error) fails.push("the lab guide is missing from the snapshot: " + (g && g.error));
 const parts = new Set((g && g.parts || []).map((p) => p.id));

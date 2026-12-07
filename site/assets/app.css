@@ -1085,3 +1085,19 @@ pre.winraw { max-height: 560px; overflow: auto; font-size: 12px; }
 .idhead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .idnum { font-size: 20px; font-weight: 700; }
 .idfields .mono { font-size: 12px; }
+
+/* ---------------- Daily brief ---------------- */
+.nav a[hidden] { display: none; }
+.brief-days { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 18px; }
+.brief-days a { text-decoration: none; display: inline-flex; align-items: center; }
+.brief-days a.on { color: var(--paper); border-color: var(--ink); background: var(--ink); }
+.brief-days a.brief-missing { border-style: dashed; }
+.dbrief { max-width: 78ch; }
+.brief-section, .brief-do { margin: 0 0 20px; }
+.brief-section h2, .brief-do h2 { font-size: 19px; margin: 18px 0 8px; }
+.brief-do { border-left: 3px solid var(--ink); }
+.brief-do h2 { margin-top: 0; }
+.dbrief p, .dbrief li { line-height: 1.6; }
+.dbrief ol, .dbrief ul { padding-left: 1.4em; }
+.dbrief li { margin: 0 0 8px; }
+.brief-section + .brief-section { border-top: 1px solid var(--rule-2); padding-top: 4px; }

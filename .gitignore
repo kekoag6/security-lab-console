@@ -3,3 +3,6 @@ __pycache__/
 .DS_Store
 var/
 console/privacy.local.txt
+# Daily podcast briefs: personal reading, never part of the published console
+briefs/
+site/data/briefs.js
