@@ -51,6 +51,17 @@ class RagCollectorTests(unittest.TestCase):
         self.assertEqual(s["rag"]["examples"], [{"id": "x"}])
         self.assertEqual(s["attack"], {"tactics": []})
 
+    def test_probe_gets_numpy_but_not_the_user_site(self):
+        with mock.patch.object(snapshot.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="{}", stderr="")
+            snapshot.run_rag_probe(self.rag, "tests")
+        args, env = run.call_args.args[0], run.call_args.kwargs["env"]
+        self.assertIn("-s", args)
+        self.assertEqual(env["PYTHONNOUSERSITE"], "1")
+        self.assertEqual(env.get("PYTHONPATH"), snapshot.numpy_path())
+        if snapshot.numpy_path():
+            self.assertTrue((Path(snapshot.numpy_path()) / "numpy" / "__init__.py").is_file())
+
     def test_probe_failure_is_reported_not_raised(self):
         out = snapshot.run_rag_probe(Path(self.tmp.name) / "not-a-repo", "examples")
         self.assertIn("error", out)
@@ -72,6 +83,9 @@ class RealRagProbeTests(unittest.TestCase):
         self.assertFalse([h for h in public["hits"] if h["classification"] == "restricted"],
                          "a public caller never sees a restricted chunk")
         self.assertTrue(tests["groups"])
+        broken = [f"{t['class']}.{t['name']}: {t.get('detail', '')}" for g in tests["groups"] for t in g["tests"]
+                  if t["outcome"] in ("error", "fail")]
+        self.assertFalse(broken, "every security test runs in the probe (an environment error is not a result)")
         self.assertEqual(before, {str(d): tree_state(d) for d in watched}, "nothing written into detection-rag")
 
 

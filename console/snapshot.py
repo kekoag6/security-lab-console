@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -400,10 +401,24 @@ def _rag_variant(data: dict, questions: dict) -> dict:
             "capped_recall": data.get("capped_recall", False), "per_question": per_q}
 
 
+def numpy_path() -> str | None:
+    """The directory this interpreter imports numpy from, if it has numpy.
+
+    detection-rag's dense and hybrid retrievers (and the tests that use them) need numpy, which is installed
+    outside the standard library (here, in the user site-packages). The probe runs with user site-packages
+    off (-s, PYTHONNOUSERSITE), so it is handed just that directory on PYTHONPATH: no .pth files in it run."""
+    spec = importlib.util.find_spec("numpy")
+    if not spec or not spec.origin:
+        return None
+    return str(Path(spec.origin).resolve().parent.parent)
+
+
 def run_rag_probe(root: Path, mode: str) -> dict:
     """Run console/rag_probe.py against detection-rag (read-only, no bytecode). Static build only."""
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1",
            "HOME": os.environ.get("HOME", "/tmp"), "LANG": "C.UTF-8"}
+    if numpy_path():
+        env["PYTHONPATH"] = numpy_path()
     args = [sys.executable, "-B", "-s", str(PROBE)] + (["tests"] if mode == "tests" else []) + [str(root)]
     try:
         r = subprocess.run(args, cwd=str(root), env=env, capture_output=True, text=True, timeout=180)

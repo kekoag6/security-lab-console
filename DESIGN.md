@@ -80,7 +80,7 @@ The console never calls `execute`. For each action it shows what the executor *w
 | Writing into the source project | default runs folder is a copy (`var/live-runs`, gitignored); copies are never overwritten; `PYTHONDONTWRITEBYTECODE=1` | `test_real_cli_records_decision_in_the_copy_only`, `test_copies_are_not_overwritten_and_source_untouched` |
 | Other processes from the server | the live snapshot reads git HEAD from files; `git status`, the RAG probe and the ATT&CK read run only in the static build | `test_snapshot_endpoint_starts_no_process`, `test_live_mode_starts_no_process_even_when_projects_exist` |
 | Leaking local paths or private strings | run metadata is whitelisted; data-set paths reduced to project-relative names; denylist on the whole snapshot | `test_each_run_uses_its_own_dataset_and_absolute_paths_are_dropped`, `test_privacy_denylist_refuses_build` |
-| Writing into detection-rag | probe runs with `-B -s`, a minimal environment and read-only calls | `test_probe_and_security_tests_leave_detection_rag_unchanged` |
+| Writing into detection-rag | probe runs with `-B -s`, a minimal environment and read-only calls. User site-packages stay off; only the directory numpy is imported from is passed on `PYTHONPATH` (its `.pth` files do not run), because detection-rag's dense retrievers need it | `test_probe_and_security_tests_leave_detection_rag_unchanged` (which also fails if any security test errors in the probe), `test_probe_gets_numpy_but_not_the_user_site` |
 
 **Known gap:** the approver is a typed name with no authentication, the same gap triage-agents documents. Anyone who can reach 127.0.0.1 on this machine can record a decision under any non-agent name. That is acceptable for a single-user laptop; it would not be for a shared host.
 
