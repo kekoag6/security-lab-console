@@ -95,7 +95,8 @@
 
   /* Dot strip: one dot per item along a 0..max axis, one row per group, with an optional threshold. */
   function strip(groups, opts = {}) {
-    const W = opts.width || 620, L = 150, R = 20, rh = 46, T = 10, H = T + groups.length * rh + 30;
+    // with a threshold, a band above the rows holds its label, clear of dots stacked at the top of the first row
+    const W = opts.width || 620, L = 150, R = 20, rh = 46, T = opts.threshold !== undefined ? 30 : 10, H = T + groups.length * rh + 30;
     const max = opts.max ?? Math.max(1e-9, ...groups.flatMap((g) => g.items.map((i) => i.value)));
     const g = svg(W, H, opts.label || "dot strip");
     const X = (v) => L + Math.min(1, v / max) * (W - L - R);
@@ -119,8 +120,10 @@
     });
     if (opts.threshold !== undefined) {
       const x = X(opts.threshold);
-      g.append(s("line", { x1: x, x2: x, y1: T - 4, y2: H - 26, class: "ch-threshold" }));
-      g.append(s("text", { x: x + 4, y: T + 6, class: "ch-thlabel" }, opts.thresholdLabel || `threshold ${opts.threshold}`));
+      const text = opts.thresholdLabel || `threshold ${opts.threshold}`;
+      const right = x + 4 + text.length * 7 > W - R; // near the right edge, set the label to the line's left
+      g.append(s("line", { x1: x, x2: x, y1: T - 22, y2: H - 26, class: "ch-threshold" }));
+      g.append(s("text", { x: right ? x - 4 : x + 4, y: T - 12, class: "ch-thlabel", "text-anchor": right ? "end" : "start" }, text));
     }
     return g;
   }
