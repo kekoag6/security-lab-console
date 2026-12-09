@@ -74,7 +74,8 @@
     const navLink = () => (typeof document !== "undefined" && document.querySelector ? document.querySelector('a[data-page="brief"]') : null);
     const data = () => window.SLC_BRIEFS || null;
     let status = window.SLC_BRIEFS ? "ok" : "loading";
-    const showNav = () => { const a = navLink(); if (a) a.hidden = !((data() || {}).briefs || []).length; };
+    // the brief is the owner's own reading: listed in live mode only, never in the static demo
+    const showNav = () => { const a = navLink(); if (a) a.hidden = !state.live || !((data() || {}).briefs || []).length; };
     if (status === "ok") showNav();
     else if (typeof document !== "undefined" && document.createElement && document.head) {
       const sc = document.createElement("script"); sc.src = "data/briefs.js";

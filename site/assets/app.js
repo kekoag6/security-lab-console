@@ -212,29 +212,47 @@
     mode.title = state.live
       ? "Served by console.serve on loopback. Decisions are recorded by triage-agents' approve CLI."
       : "Bundled snapshot. Approve and reject are simulated in this browser tab.";
-    document.getElementById("notice").replaceChildren(
-      h("strong", null, "Synthetic data only."), " No real tenant or workplace data.",
-      h("span", { class: "sep" }, "|"),
-      judgeNotice(),
-      h("span", { class: "sep" }, "|"),
-      "Containment is ", term("dry-run", "dry-run"), " only.",
-      h("span", { class: "sep" }, "|"),
-      state.live
-        ? h("span", null, h("strong", null, "Live:"), " approve and reject call triage-agents' CLI on 127.0.0.1, on ",
-            state.liveInfo && state.liveInfo.real_runs ? "the real run folders." : "copies of the run folders.")
-        : h("span", null, h("strong", null, "Demo:"), " approve and reject are simulated in your browser."),
-      h("span", { class: "sep" }, "|"),
-      "Dotted words explain themselves: hover, focus or tap.");
+    // one line by default; the full disclosure is one click away and stays open while you browse
+    const notice = document.getElementById("notice");
+    const wasOpen = !!(notice.querySelector("details") || {}).open;
+    notice.replaceChildren(h("details", { class: "notice-d", open: wasOpen || null },
+      h("summary", null,
+        h("strong", null, "Synthetic data only"), h("span", { class: "dot" }, "·"), "no paid API", h("span", { class: "dot" }, "·"),
+        "dry-run containment", h("span", { class: "opt" }, h("span", { class: "dot" }, "·"), state.live ? "live decisions on 127.0.0.1" : "decisions simulated in your browser"),
+        h("span", { class: "more" }, "Details")),
+      h("div", { class: "notice-body" },
+        h("span", null, h("strong", null, "Synthetic data only."), " No real tenant or workplace data."),
+        judgeNotice(),
+        h("span", null, "Containment is ", term("dry-run", "dry-run"), " only."),
+        state.live
+          ? h("span", null, h("strong", null, "Live:"), " approve and reject call triage-agents' CLI on 127.0.0.1, on ",
+              state.liveInfo && state.liveInfo.real_runs ? "the real run folders." : "copies of the run folders.")
+          : h("span", null, h("strong", null, "Demo:"), " approve and reject are simulated in your browser."),
+        h("span", null, "Dotted words explain themselves: hover, focus or tap."))));
     document.querySelectorAll(".nav a").forEach((a) => {
       if (a.dataset.page === state.page) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
+    const briefLink = document.querySelector('a[data-page="brief"]');
+    if (briefLink) briefLink.hidden = !state.live || !((window.SLC_BRIEFS || {}).briefs || []).length;
     const s = state.snap;
     const src = (p) => p && p.source ? `${p.source.project} @ ${p.source.commit || "?"}${p.source.dirty ? " (uncommitted changes)" : ""}` : null;
     document.getElementById("foot").replaceChildren(
       h("span", null, s ? `Snapshot ${s.mode === "live" ? "read live" : "built"} ${s.generated_at}` : "No snapshot"),
       h("span", { class: "mono" }, [src(s && s.triage), src(s && s.rag), src(s && s.homelab)].filter(Boolean).join("   ")),
       h("span", null, "Approver names are typed, not authenticated."));
+  }
+
+  /* A glossary word is underlined the first time it appears in a panel or section; later repeats
+     keep the tooltip (hover, focus, tap) but drop the underline, so prose stays skimmable. */
+  function quietRepeatTerms(root) {
+    const seen = new Map();
+    root.querySelectorAll(".term[data-term]").forEach((el) => {
+      const box = el.closest("article, section, .panel") || root;
+      if (!seen.has(box)) seen.set(box, new Set());
+      const keys = seen.get(box);
+      if (keys.has(el.dataset.term)) el.classList.add("rep"); else keys.add(el.dataset.term);
+    });
   }
 
   // ------------------------------------------------------------ overview
@@ -282,7 +300,7 @@
       h("ul", { class: "exlist" }, ex.map((e) => h("li", null,
         h("span", { class: "mono" }, e.id),
         h("span", null, cleanTitle(e), " ", h("span", { class: "faint mono" }, technique(e.attack))),
-        chip(e.status === "verified" ? "ok" : e.status === "built" ? "accent" : "neutral", e.status)))),
+        e.status !== "planned" ? chip(e.status === "verified" ? "ok" : e.status === "built" ? "accent" : "neutral", e.status) : null))),
       h("p", { class: "caveat" }, "Nothing installed or run yet, so no exercise has telemetry."),
       h("footer", null, h("span", { class: "faint" }, `${ex.length} exercises`), h("a", { href: "#/coverage" }, "See ATT&CK coverage")));
 
@@ -290,6 +308,8 @@
       h("section", { class: "intro" },
         h("div", null,
           h("h1", null, "Security lab console"),
+          h("p", { class: "byline" }, "Built by ", h("a", { href: s.links.github, rel: "noopener" }, "Kekoa Giron"),
+            ", detection and response engineer", h("span", { class: "dot" }, "·"), h("span", { class: "stack" }, "Microsoft Sentinel / Defender / KQL")),
           h("p", null, "One view over three detection and response engineering projects: agent-assisted alert ", term("triage", "triage"), ", retrieval over detection content, and a detection ", term("homelab", "home lab"), ". Every number here is read from the projects' own output files.")),
         h("div", { class: "intro-side" },
           h("p", null, "New to some of this? Start at ", h("a", { href: "#/learn" }, "Learn"), ", or ", h("a", { href: "#/investigate" }, "investigate an alert step by step"), "."),
@@ -595,7 +615,9 @@
     const ds = decisionsOf(run, a);
     if (!ds.length) return h("span", { class: "faint" }, "pending");
     const last = ds[ds.length - 1];
-    return h("span", null, chip(last.decision === "approved" ? "ok" : "bad", last.decision), " ",
+    const c = chip(last.decision === "approved" ? "ok" : "bad", last.decision);
+    if (state.justStamped === `${run.run_id}/${a.action_id}`) c.classList.add("stamp-new");
+    return h("span", null, c, " ",
       h("span", { class: "faint" }, "by ", last.approver), last.simulated ? h("span", null, " ", h("span", { class: "sim" }, "SIMULATED")) : null);
   }
   function gateCell(run, a) {
@@ -652,6 +674,10 @@
             h("td", { class: "mono", "data-k": "kind" }, x.kind), h("td", { class: "mono", "data-k": "target" }, x.target),
             h("td", { class: "full", "data-k": "result" }, x.result)))))) : null));
   }
+  /* The decision chip lands like a rubber stamp once, on the render right after the decision. */
+  function markStamped(run, a) {
+    state.justStamped = `${run.run_id}/${a.action_id}`;
+  }
   async function decide(run, a, decision) {
     const who = (state.approver || "").trim();
     if (state.live) {
@@ -660,7 +686,7 @@
         const res = await fetch("/api/decision", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ run: run.run_id, action: a.action_id, decision, approver: who, note: state.note }) });
         const body = await res.json();
-        if (res.ok && body.ok) { logEvent("decision:" + (decision === "reject" ? "rejected" : "approved")); logEvent("decision:" + a.kind); }
+        if (res.ok && body.ok) { logEvent("decision:" + (decision === "reject" ? "rejected" : "approved")); logEvent("decision:" + a.kind); markStamped(run, a); }
         if (!res.ok) state.result = { ok: false, text: `Refused by the console server (${res.status}): ${body.error}` };
         else state.result = { ok: body.ok, text: `$ ${body.command}\nexit ${body.exit_code}\n${(body.stdout || "").trim().split("\n").slice(-1)[0] || ""}${body.stderr ? "\n" + body.stderr.trim() : ""}` };
         await loadLive();
@@ -679,6 +705,7 @@
         decided_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"), simulated: true };
       simAdd(run.run_id, a.action_id, rec);
       logEvent("decision:" + rec.decision); logEvent("decision:" + a.kind);
+      markStamped(run, a);
       state.result = { ok: true, text: `[demo] simulated: ${rec.decision} ${a.action_id} (${a.kind} ${a.target}) by ${who}. Nothing was written to any ledger.` };
     }
     render();
@@ -717,6 +744,10 @@
     if (!sets[state.ragSet]) state.ragSet = setNames[0];
     const set = sets[state.ragSet];
     const variants = Object.keys(set);
+    // the chart inks the baseline and the best variant at k=5; the rest fade until hovered
+    const r5 = (v) => (set[v] && set[v].overall && set[v].overall["recall@5"]) || 0;
+    const bestR5 = variants.slice().sort((a, b) => r5(b) - r5(a))[0];
+    const recallFocus = ["bm25", bestR5].filter((v, i, a) => v && set[v] && a.indexOf(v) === i);
     if (!set[state.ragVariant]) state.ragVariant = variants.includes("bm25") ? "bm25" : variants[0];
     const groups = (r.security_tests && r.security_tests.groups) || [];
     const all = groups.flatMap((g) => g.tests);
@@ -741,8 +772,8 @@
         h("header", null, h("h2", null, "Retrieval quality"), h("p", null, "Five retrieval variants measured on three question sets. Pick a set: ", h("b", null, (r.set_notes || {})[state.ragSet] || ""))),
         setTabs,
         h("div", { class: "cards" },
-          card({ title: "Recall@k by variant", term: "recall-at-k", sub: `Share of relevant documents found in the top k, ${SET_LABEL[state.ragSet]} set.`, wide: true,
-            body: C.lines([1, 3, 5, 10], variants.map((v) => ({ name: v, cls: VARIANT_CLS[v], dash: VARIANT_DASH[v], values: [1, 3, 5, 10].map((k) => set[v].overall["recall@" + k]) })), { label: "Recall at k for each retrieval variant", xlabel: "k (results shown to the model)" }),
+          card({ title: "Recall@k by variant", term: "recall-at-k", sub: `Share of relevant documents found in the top k, ${SET_LABEL[state.ragSet]} set. In ink: ${recallFocus.length > 1 ? `the bm25 baseline and the best at k=5 (${bestR5})` : `${recallFocus[0]}, the baseline and the best at k=5`}. Hover a faded line for its name; "Show the numbers" has every value.`, wide: true,
+            body: C.lines([1, 3, 5, 10], variants.map((v) => ({ name: v, cls: VARIANT_CLS[v], dash: VARIANT_DASH[v], values: [1, 3, 5, 10].map((k) => set[v].overall["recall@" + k]) })), { label: "Recall at k for each retrieval variant", xlabel: "k (results shown to the model)", focus: recallFocus }),
             howto: [h("p", null, "Lines climb from left to right because more results means more chances to include the right document. A line that sits higher at k=5 gives the model the right sources more often."),
                     h("p", null, "Compare sets: the dev set (written with the documents) flatters every variant; the held-out and real-corpus sets are the honest ones.")],
             data: { head: ["Variant", "recall@1", "recall@3", "recall@5", "recall@10", "MRR@10"], rows: variants.map((v) => [v, ...[1, 3, 5, 10].map((k) => num3(set[v].overall["recall@" + k])), num3(set[v].overall["mrr@10"])]) } }),
@@ -1240,6 +1271,8 @@
     const invKey = state.page === "investigate" ? `${state.invRun}/${state.invAlert}/${state.invStep}` : state.page === "hunt" ? "hunt/" + state.huntId : state.page === "cases" ? "case/" + state.caseId : state.page === "scripts" ? "script/" + state.scriptId : state.page === "write" ? "write/" + state.writeId : state.page === "homelab" ? "lab/" + state.labStep : state.page === "ragwalk" ? "ragwalk/" + state.ragStep : state.page === "brief" ? "brief/" + state.briefDate : state.page === "packets" ? "packets/" + state.packetCap : null;
     const keepY = lastPage === state.page && invKey === lastInvKey ? window.scrollY : 0;
     app.replaceChildren(views[state.page]());
+    state.justStamped = null; // consumed: the stamp plays on this render only
+    quietRepeatTerms(app);
     window.scrollTo(0, keepY);
     if (state.page === "learn" && state.learnKey && state.learnKey !== lastLearnKey) {
       const el = document.getElementById("g-" + state.learnKey);

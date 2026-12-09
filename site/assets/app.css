@@ -1123,3 +1123,58 @@ ol.timeline li > * { min-width: 0; overflow-wrap: anywhere; }
 .dbrief ol, .dbrief ul { padding-left: 1.4em; }
 .dbrief li { margin: 0 0 8px; }
 .brief-section + .brief-section { border-top: 1px solid var(--rule-2); padding-top: 4px; }
+
+/* ===================== design pass (2026-12): same case file, less friction ===================== */
+
+/* the disclosure strip: one line, the full notice one click away */
+.notice { padding: 0 var(--pad); }
+.notice-d > summary {
+  list-style: none; cursor: pointer; padding: 9px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2px;
+}
+.notice-d > summary::-webkit-details-marker { display: none; }
+.notice .dot { color: var(--rule-2); padding: 0 7px; }
+.notice .more {
+  margin-left: auto; padding-left: 14px; font: 700 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2);
+}
+.notice .more::after { content: " +"; }
+.notice-d[open] .more::after { content: " −"; }
+.notice-d > summary:hover .more { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.notice-body { display: grid; gap: 4px; padding: 2px 0 12px; max-width: 90ch; }
+@media (max-width: 640px) { .notice .opt { display: none; } }
+
+/* glossary words: a lighter dotted line, and only on the first mention in a panel or section */
+.term { text-align: inherit; text-decoration-color: var(--rule-2); }
+.term.rep { text-decoration: none; }
+.term.rep:hover, .term.rep:focus-visible { text-decoration: underline dotted var(--ink); text-decoration-thickness: 1.5px; }
+
+/* who built it */
+.intro .byline { margin-top: 10px; font-size: 14px; color: var(--ink-2); }
+.intro .byline a { color: var(--ink); font-weight: 700; }
+.intro .byline .dot { color: var(--rule-2); padding: 0 8px; }
+.intro .byline .stack { font-family: var(--mono); font-size: 12.5px; letter-spacing: .01em; white-space: nowrap; }
+
+/* overview cards: a steady 2-column figure grid, labels on one edge */
+.proj .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.proj .fig .l { text-align: left; }
+
+/* line charts: the series that matter in ink, the rest faded until pointed at */
+.ch-series.faded .ch-line { opacity: .26; }
+.ch-series.faded .ch-dot { opacity: .3; }
+.ch-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.ch-hoverlabel { opacity: 0; pointer-events: none; paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; stroke-linejoin: round; }
+.ch-series.faded:hover .ch-line, .ch-series.faded:focus-within .ch-line,
+.ch-series.faded:hover .ch-dot, .ch-series.faded:focus-within .ch-dot,
+.ch-series.faded:hover .ch-hoverlabel, .ch-series.faded:focus-within .ch-hoverlabel { opacity: 1; }
+.ch-endlabel { paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; stroke-linejoin: round; }
+
+/* a decision lands like a rubber stamp: pressed in once, slightly askew, then square */
+@media (prefers-reduced-motion: no-preference) {
+  .chip.stamp-new { animation: stamp .26s cubic-bezier(.2, .8, .2, 1) both; transform-origin: 50% 60%; }
+  @keyframes stamp {
+    0% { transform: scale(1.35) rotate(-6deg); opacity: 0; }
+    55% { transform: scale(.94) rotate(-1.5deg); opacity: 1; }
+    100% { transform: none; opacity: 1; }
+  }
+}
+/* while a faded series is pointed at, the fixed labels step back so its name reads cleanly */
+svg.chart:has(.ch-series.faded:hover) > .ch-endlabel, svg.chart:has(.ch-series.faded:focus-within) > .ch-endlabel { opacity: .15; }

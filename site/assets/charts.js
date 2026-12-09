@@ -80,12 +80,24 @@
     }
     xs.forEach((x, i) => g.append(s("text", { x: X(i), y: H - B + 18, class: "ch-axis", "text-anchor": "middle" }, String(x))));
     if (opts.xlabel) g.append(s("text", { x: (L + W - R) / 2, y: H - 4, class: "ch-axis", "text-anchor": "middle" }, opts.xlabel));
+    /* opts.focus: names drawn in full ink with fixed end labels. Every other series is faded, and its
+       name appears only while it is hovered (or its dot focused), so ten close lines stay readable. */
+    const focus = opts.focus ? new Set(opts.focus) : null;
+    const isFaded = (se) => !!focus && !focus.has(se.name);
     const ends = [];
-    series.forEach((se) => {
+    const order = focus ? series.filter(isFaded).concat(series.filter((se) => !isFaded(se))) : series;
+    order.forEach((se) => {
+      const faded = isFaded(se);
+      const grp = s("g", { class: "ch-series" + (faded ? " faded" : "") });
       const pts = se.values.map((v, i) => [X(i), Y(v ?? ymin)]);
-      g.append(s("polyline", { points: pts.map((p) => p.join(",")).join(" "), class: "ch-line " + (se.cls || "c-ink"), "stroke-dasharray": se.dash || null }));
-      se.values.forEach((v, i) => g.append(tip(s("circle", { cx: pts[i][0], cy: pts[i][1], r: 3.5, class: "ch-dot " + (se.cls || "c-ink") }), `${se.name} at ${xs[i]}: ${fmt(v, 3)}`)));
-      ends.push({ y: pts[pts.length - 1][1], name: se.name, cls: se.cls });
+      const points = pts.map((p) => p.join(",")).join(" ");
+      grp.append(s("polyline", { points, class: "ch-line " + (se.cls || "c-ink"), "stroke-dasharray": se.dash || null }));
+      if (faded) grp.append(s("polyline", { points, class: "ch-hit" }));
+      se.values.forEach((v, i) => grp.append(tip(s("circle", { cx: pts[i][0], cy: pts[i][1], r: 3.5, class: "ch-dot " + (se.cls || "c-ink") }), `${se.name} at ${xs[i]}: ${fmt(v, 3)}`)));
+      const end = { y: pts[pts.length - 1][1], name: se.name, cls: se.cls };
+      if (faded) grp.append(s("text", { x: W - R + 8, y: end.y + 4, class: "ch-endlabel ch-hoverlabel " + (se.cls || "") }, se.name));
+      else ends.push(end);
+      g.append(grp);
     });
     ends.sort((a, b) => a.y - b.y);
     let last = -Infinity;
